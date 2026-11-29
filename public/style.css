@@ -14,6 +14,7 @@
   --track: rgba(21, 34, 44, .12);
 
   --ok: #12786b; --warn: #9a5a00; --bad: #b3372b; --accent: #12786b; --accent-ink: #ffffff;
+  --explain: #3559a8; --explain-bg: color-mix(in srgb, #3559a8 9%, transparent); --explain-line: color-mix(in srgb, #3559a8 30%, transparent);
   --link-up: #1d8a3a; /* a network cable that is plugged in: real green, unlike --ok, which equals --accent */
   --body-bg: #dbe8e9;
   --screen-bg: #000; --screen-ink: #c8c8c8; /* a VM's screen: black in both themes */
@@ -44,6 +45,7 @@
     --shade: 0 18px 40px -20px rgba(0, 0, 0, .7);
     --track: rgba(255, 255, 255, .12);
     --ok: #6fd3c3; --warn: #f2b35b; --bad: #f2877b; --accent: #6fd3c3; --accent-ink: #082a26;
+    --explain: #9db8ff; --explain-bg: color-mix(in srgb, #9db8ff 11%, transparent); --explain-line: color-mix(in srgb, #9db8ff 32%, transparent);
   --link-up: #5fd97c;
     --link-up: #5fd97c;
     --body-bg: #101a33;
@@ -66,6 +68,7 @@
   --shade: 0 18px 40px -20px rgba(0, 0, 0, .7);
   --track: rgba(255, 255, 255, .12);
   --ok: #6fd3c3; --warn: #f2b35b; --bad: #f2877b; --accent: #6fd3c3; --accent-ink: #082a26;
+  --explain: #9db8ff; --explain-bg: color-mix(in srgb, #9db8ff 11%, transparent); --explain-line: color-mix(in srgb, #9db8ff 32%, transparent);
   --body-bg: #101a33;
   --nas-body: #20262e; --nas-body-2: #171b21; --nas-edge: #323a45; --nas-slot: #07090c; --nas-tray: #2c333d; --nas-tray-2: #232931;
   --nas-tray-edge: #3c4552; --nas-vent: rgba(0, 0, 0, .55); --nas-ink: #e8eef4; --nas-ink-2: #9aa7b6; --led-off: #3d4651;
@@ -2413,3 +2416,37 @@ button.snap-node:hover { background: var(--glass-hover); }
 /* Settings → Storage → Disk sleep: a pool, then its disks a little indented */
 .rows > li.sleep-pool { background: color-mix(in srgb, var(--track) 55%, transparent); }
 .rows li.sleep-disk > div:first-child { padding-left: 18px; }
+
+/* Explanations: their own colour and an "i", so they never look like a button or a setting (hint(), explainCard()).
+   Beginner: the ? stands out, a click pins the explanation, every settings page starts with its explanation. */
+.tip { border-color: var(--explain-line); }
+.tip.tip-explain { background: color-mix(in srgb, var(--body-bg) 92%, var(--explain) 8%); border-left: 3px solid var(--explain); }
+.tip.pinned { pointer-events: auto; padding-right: 34px; }
+.tip .tip-close { position: absolute; top: 6px; right: 6px; width: 22px; height: 22px; padding: 0; border: 0; border-radius: 6px;
+  background: transparent; color: var(--muted); cursor: pointer; line-height: 0; }
+.tip .tip-close:hover { background: var(--track); color: var(--text); }
+.tip .tip-close svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
+html[data-experience="beginner"] .hint { width: 20px; height: 20px; color: var(--explain); border-color: var(--explain-line); background: var(--explain-bg); }
+html[data-experience="beginner"] .hint svg { width: 13px; height: 13px; }
+html[data-experience="beginner"] .hint:hover, html[data-experience="beginner"] .hint:focus-visible { border-color: var(--explain); color: var(--explain); }
+.explain { display: grid; grid-template-columns: auto 1fr auto; gap: 4px 12px; align-items: start; margin: 0 0 16px; padding: 12px 14px;
+  border: 1px solid var(--explain-line); border-left: 3px solid var(--explain); border-radius: 12px; background: var(--explain-bg); color: var(--text); }
+.explain .explain-ico { width: 22px; height: 22px; margin-top: 1px; border-radius: 50%; display: grid; place-items: center; color: var(--explain);
+  border: 1.5px solid currentColor; font: 700 13px/1 Georgia, serif; font-style: italic; }
+.explain .explain-label { display: block; font-size: 11px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--explain); margin-bottom: 2px; }
+.explain p { margin: 0; font-size: 14px; line-height: 1.5; }
+.explain .explain-ok { align-self: center; padding: 5px 10px; border-radius: 8px; border: 1px solid var(--explain-line); background: transparent;
+  color: var(--explain); font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; white-space: nowrap; }
+.explain .explain-ok:hover { background: var(--explain-bg); }
+@media (max-width: 560px) { .explain { grid-template-columns: auto 1fr; } .explain .explain-ok { grid-column: 2; justify-self: start; } }
+#setExplain { padding: 0 24px; }
+#setExplain:empty { display: none; }
+#setExplain .explain { margin: 4px 0 8px; }
+/* The settings sidebar for beginners: the technical pages under More settings. */
+.set-adv-toggle { display: none; align-items: center; gap: 10px; margin-top: 6px; padding: 7px 10px; border: 0; border-radius: 9px; background: transparent;
+  color: var(--muted); font: inherit; font-size: 14px; cursor: pointer; text-align: left; }
+.set-adv-toggle:hover { background: var(--glass-hover); color: var(--text); }
+.set-adv-toggle svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; transition: transform .15s; }
+.set-adv-toggle[aria-expanded="true"] svg { transform: rotate(90deg); }
+html[data-experience="beginner"] .set-adv-toggle { display: flex; }
+html[data-experience="beginner"] #setTabs:not(.show-adv) a[data-adv]:not([aria-selected="true"]) { display: none; }

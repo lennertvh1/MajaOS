@@ -14,12 +14,9 @@
   const DIR_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7.5A1.5 1.5 0 0 1 4.5 6h4l2 2h9A1.5 1.5 0 0 1 21 9.5v8a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 17.5z"/><path d="m11 11.5 2.5 2-2.5 2"/></svg>';
   const dirLink = (dir) => (dir && String(dir).startsWith('/')
     ? `<button type="button" class="dir-link" data-open-dir="${esc(dir)}" data-tip="${esc(t('Open in Files'))}" aria-label="${esc(t('Open {path} in Files', { path: dir }))}">${DIR_ICON}</button>` : '');
-  // The explanation of a settings pane: a ? next to the pane's title (the title is filled in again for every tab).
-  const paneHint = (text) => {
-    const h = document.getElementById('setWinTitle');
-    if (h) { h.querySelectorAll('.hint').forEach((x) => x.remove()); h.insertAdjacentHTML('beforeend', ' ' + hint(text)); }
-    return '';
-  };
+  // The explanation of a settings pane. Expert: a ? next to the pane's title. Beginner: a card above the pane
+  // (explainCard) until it is put away with Got it; then the ? next to the title brings it back.
+  const paneHint = (text) => { if (!(experienceLevel() === 'beginner' && PANE_EXPLAIN[settingsTab()])) setPaneExplain(text); return ''; };
 
   /* ------------------------------------------------------------ language */
   // The English text is the key itself (like gettext). Other languages are in public/lang/<code>.js (see languages.js).
@@ -236,12 +233,100 @@
     if (v === 'standard') v = 'beginner';
     return EXPERIENCE_LEVELS.has(v) ? v : 'beginner';
   }
-  function applyExperienceLevel() { document.documentElement.dataset.experience = experienceLevel(); }
+  function applyExperienceLevel() { document.documentElement.dataset.experience = experienceLevel(); arrangeSettingsTabs(); }
+  // Beginner: the technical settings pages (data-adv in index.html) go under More settings at the end of the sidebar;
+  // expert: everything in its own order.
+  let setTabOrder = null;
+  function arrangeSettingsTabs() {
+    const nav = document.getElementById('setTabs'), toggle = document.getElementById('setAdvToggle');
+    if (!nav || !toggle) return;
+    if (!setTabOrder) setTabOrder = [...nav.children];
+    if (experienceLevel() === 'beginner') {
+      nav.append(toggle, ...setTabOrder.filter((x) => x.matches('a[data-adv]')));
+      let open = false; try { open = localStorage.getItem('tb-set-adv') === '1'; } catch (e) { /* private mode */ }
+      nav.classList.toggle('show-adv', open);
+      toggle.setAttribute('aria-expanded', String(open));
+      toggle.querySelector('span').textContent = open ? t('Fewer settings') : t('More settings');
+    } else { nav.append(...setTabOrder); nav.classList.remove('show-adv'); }
+  }
+
+  /* ------------------------------------------------------------ explanations */
+  // A block that explains: its own colour and an "i", never mistaken for a button or a setting.
+  const EXPLAIN_SEEN = 'tb-explain-hidden';
+  const explainHidden = () => { try { return JSON.parse(localStorage.getItem(EXPLAIN_SEEN) || '[]'); } catch (e) { return []; } };
+  function explainCard(text, id) {
+    return `<div class="explain" role="note"${id ? ` data-explain-id="${esc(id)}"` : ''}><span class="explain-ico" aria-hidden="true">i</span>
+      <div><span class="explain-label">${t('Explanation')}</span><p>${esc(text)}</p></div>
+      ${id ? `<button class="explain-ok" type="button" data-explain-ok="${esc(id)}">${t('Got it')}</button>` : ''}</div>`;
+  }
+  // What each settings page is for, in plain words (shown to beginners above the page).
+  const PANE_EXPLAIN = {
+    general: 'The basics: the language, how MajaOS looks, the time and the name of your server.',
+    storage: 'Where MajaOS keeps your data. A new pool gets the folders appdata, media, backups, vms and isos.',
+    hardware: 'What is in your server: the processor, the memory, the graphics card and the disks, and where each disk sits.',
+    network: 'How your server is connected to your home network. Usually nothing needs to change here: your router gives the server an address by itself.',
+    docker: 'Networks for apps. Apps work without changing anything here; you only need this for an app that needs its own address in your home network.',
+    vmnet: 'Networks for virtual machines. A new VM is in your home network by default, so you rarely need to change anything here.',
+    security: 'Protect access to MajaOS: your password, a code from your phone when you sign in, and who may use the terminal.',
+    users: 'The people who may open the shared folders, and what each of them may see or change.',
+    ai: 'Run AI models on your own server, without sending anything to the internet.',
+    mcp: 'Let an AI assistant on your computer manage this server for you. Only needed if you use such an assistant.',
+    update: 'Keep MajaOS and Debian, the system underneath it, up to date. Updates fix problems and close security holes.',
+    cooling: 'MajaOS reads the temperatures and fans of the motherboard. Auto leaves a fan to the BIOS. With Fixed or Curve MajaOS sets it; from {hot} °C on the processor every fan runs at full speed, and when MajaOS stops the BIOS takes over again.',
+    ups: 'A UPS is a battery that keeps the server running during a power cut. MajaOS then shuts the server down safely before the battery runs out.',
+    logs: 'What happened on the server: who changed what, and the system\'s own messages. Useful when something goes wrong.',
+    migration: 'Move from Unraid to MajaOS. Choose whether to connect the Unraid USB stick and disks here, or copy from a running Unraid server over the network.',
+    about: 'The hardware and software of your server, and the versions of everything MajaOS uses.',
+  };
+  let paneExplain = { tab: null, text: '' };
+  // Draw the explanation of the open settings page: a card for beginners (until Got it), else a ? next to the title.
+  function drawPaneExplain() {
+    const slot = document.getElementById('setExplain'), h = document.getElementById('setWinTitle');
+    if (!slot || !h) return;
+    h.querySelectorAll('.hint').forEach((x) => x.remove());
+    slot.innerHTML = '';
+    const { tab, text } = paneExplain;
+    if (!text) return;
+    if (experienceLevel() === 'beginner' && !explainHidden().includes(tab)) slot.innerHTML = explainCard(text, tab);
+    else h.insertAdjacentHTML('beforeend', ' ' + hint(text).replace('class="hint"', `class="hint" data-explain-tab="${esc(tab)}"`));
+  }
+  function setPaneExplain(text, tab = settingsTab()) {
+    paneExplain = { tab, text: text || '' };
+    drawPaneExplain();
+  }
+  // Got it puts the card away for that page; the ? next to the title (beginner) brings it back.
+  document.addEventListener('click', (e) => {
+    if (e.target.closest && e.target.closest('#setAdvToggle')) {
+      const open = !document.getElementById('setTabs').classList.contains('show-adv');
+      try { localStorage.setItem('tb-set-adv', open ? '1' : '0'); } catch (ex) { /* private mode */ }
+      arrangeSettingsTabs();
+      return;
+    }
+    if (e.target.closest && e.target.closest('[data-explain-reset]')) {
+      try { localStorage.removeItem(EXPLAIN_SEEN); } catch (ex) { /* private mode */ }
+      toast(t('Every explanation is shown again.'));
+      showSettings(true);
+      return;
+    }
+    const ok = e.target.closest && e.target.closest('[data-explain-ok]');
+    if (ok) {
+      const list = explainHidden(); if (!list.includes(ok.dataset.explainOk)) list.push(ok.dataset.explainOk);
+      try { localStorage.setItem(EXPLAIN_SEEN, JSON.stringify(list)); } catch (ex) { /* private mode */ }
+      drawPaneExplain();
+      return;
+    }
+    const back = e.target.closest && e.target.closest('[data-explain-tab]');
+    if (back && experienceLevel() === 'beginner') {
+      e.preventDefault(); e.stopImmediatePropagation();
+      try { localStorage.setItem(EXPLAIN_SEEN, JSON.stringify(explainHidden().filter((x) => x !== back.dataset.explainTab))); } catch (ex) { /* private mode */ }
+      drawPaneExplain();
+    }
+  }, true);
   function experienceChoiceHtml(selected) {
     let sel = selected;
     if (sel === 'standard') sel = 'beginner';
     const cur = EXPERIENCE_LEVELS.has(sel) ? sel : experienceLevel();
-    return [['beginner', t('Beginner'), t('Fewer questions when installing apps; storage and advanced options stay simple.')],
+    return [['beginner', t('Beginner'), t('Explanations on every page, fewer questions when installing apps, and the technical settings tucked away under More settings.')],
       ['expert', t('Expert'), t('Full options everywhere, including ports, networks, RAID layouts and compose files.')]]
       .map(([v, title, desc]) => `<label class="choice-card"><input type="radio" name="experience" value="${v}"${v === cur ? ' checked' : ''}><span><b>${esc(title)}</b><small class="muted">${esc(desc)}</small></span></label>`).join('');
   }
@@ -6854,6 +6939,7 @@
     if (list) {
       $$('#setTabs [role="tab"]').forEach((a) => { a.setAttribute('aria-selected', 'false'); a.setAttribute('aria-checked', 'false'); });
       $('#setWinTitle').textContent = t('Settings');
+      $('#setExplain').innerHTML = '';
       clearInterval(netTimer); netTimer = null;
       $('#setPane').innerHTML = '';
       return;
@@ -6865,6 +6951,7 @@
     if (!keepScroll) $('#setPane').scrollTop = 0;
     clearInterval(netTimer); netTimer = null;
     $('#setPane').onclick = null; $('#setPane').onchange = null; $('#setPane').oninput = null; $('#setPane').onsubmit = null;
+    setPaneExplain(t(PANE_EXPLAIN[tab] || '', { hot: 85 }), tab);
     ({ general: generalPane, storage: storagePane, hardware: hardwarePane, network: networkPane, docker: dockerNetPane, vmnet: vmNetPane, security: securityPane, users: usersPane, ai: aiPane, mcp: mcpPane, update: updatePane, cooling: coolingPane, ups: upsPane, logs: logsPane, migration: migrationPane, about: aboutPane })[tab]($('#setPane'));
   }
 
@@ -6930,6 +7017,7 @@
       ${langSelect()}
       <h2 class="pane-title">${t('Experience level')} ${hint(t('Applies to everyone who uses MajaOS on this server.'))}</h2>
       <div class="experience-choices" role="radiogroup" aria-label="${t('Experience level')}">${experienceChoiceHtml(S.config.experience)}</div>
+      ${experienceLevel() === 'beginner' && explainHidden().length ? `<p><button class="btn sm" type="button" data-explain-reset>${t('Show all explanations again')}</button></p>` : ''}
       <h2 class="pane-title">${t('Theme')} ${hint(t('Applies to this device only.'))}</h2>
       <div class="choice-row" role="radiogroup" aria-label="${t('Theme')}">${[['auto', t('Automatic')], ['light', t('Light (morning mist)')], ['dark', t('Dark (evening)')]].map(([k, name]) => `
         <label class="choice"><input type="radio" name="theme" value="${k}"${k === theme ? ' checked' : ''}><span>${esc(name)}</span></label>`).join('')}
@@ -6970,6 +7058,7 @@
           S.config.experience = r.experience || e.target.value;
           applyExperienceLevel();
           toast(t('Experience level saved.'));
+          showSettings(true);
         } catch (ex) { toast(ex.message, true); }
         return;
       }
@@ -12203,10 +12292,13 @@ sudo ./install.sh</pre></div>`}` : '') +
   (function hintTips() {
     const tip = document.createElement('div');
     tip.className = 'tip'; tip.setAttribute('role', 'tooltip'); tip.hidden = true;
-    let owner = null;
-    const show = (el) => {
-      owner = el;
+    let owner = null, pinned = false;
+    const show = (el, pin = false) => {
+      owner = el; pinned = pin;
       tip.textContent = el.dataset.tip;
+      tip.classList.toggle('tip-explain', el.matches('.hint'));
+      tip.classList.toggle('pinned', pin);
+      if (pin) tip.insertAdjacentHTML('beforeend', `<button class="tip-close" type="button" aria-label="${esc(t('Close'))}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button>`);
       (el.closest('dialog') || document.body).appendChild(tip);
       tip.hidden = false;
       const r = el.getBoundingClientRect(), w = tip.offsetWidth, h = tip.offsetHeight, m = 8;
@@ -12217,18 +12309,22 @@ sudo ./install.sh</pre></div>`}` : '') +
       const got = tip.getBoundingClientRect();
       tip.style.left = (2 * x - got.left) + 'px'; tip.style.top = (2 * y - got.top) + 'px';
     };
-    const hide = () => { owner = null; tip.hidden = true; };
+    const hide = () => { owner = null; pinned = false; tip.hidden = true; };
     const TIPPED = '.hint, .dir-link';
-    document.addEventListener('pointerover', (e) => { const el = e.target.closest && e.target.closest(TIPPED); if (el && e.pointerType === 'mouse') show(el); });
-    document.addEventListener('pointerout', (e) => { const el = e.target.closest && e.target.closest(TIPPED); if (el && e.pointerType === 'mouse' && owner === el) hide(); });
-    document.addEventListener('focusin', (e) => { if (e.target.matches && e.target.matches(TIPPED)) show(e.target); });
-    document.addEventListener('focusout', (e) => { if (owner === e.target) hide(); });
-    // A tap (touch) opens and closes it; it never ticks a checkbox or submits a form it sits in.
+    document.addEventListener('pointerover', (e) => { const el = e.target.closest && e.target.closest(TIPPED); if (el && e.pointerType === 'mouse' && !pinned) show(el); });
+    document.addEventListener('pointerout', (e) => { const el = e.target.closest && e.target.closest(TIPPED); if (el && e.pointerType === 'mouse' && owner === el && !pinned) hide(); });
+    document.addEventListener('focusin', (e) => { if (e.target.matches && e.target.matches(TIPPED) && !pinned) show(e.target); });
+    document.addEventListener('focusout', (e) => { if (owner === e.target && !pinned) hide(); });
+    // A click or tap pins it (with a close button) until you click elsewhere; it never ticks a checkbox or submits a
+    // form it sits in.
     document.addEventListener('click', (e) => {
+      if (e.target.closest && e.target.closest('.tip-close')) { hide(); return; }
+      if (e.target.closest && e.target.closest('.tip')) return;
       const el = e.target.closest && e.target.closest('.hint');
       if (!el) { if (!tip.hidden) hide(); return; }
+      if (el.dataset.explainTab && experienceLevel() === 'beginner') return; // brings the page's explanation card back
       e.preventDefault(); e.stopPropagation();
-      if (owner === el && !tip.hidden) hide(); else show(el);
+      if (owner === el && pinned) hide(); else show(el, true);
     }, true);
     document.addEventListener('keydown', (e) => { if (e.key === 'Escape') hide(); });
     document.addEventListener('scroll', () => { if (!tip.hidden) hide(); }, true);
