@@ -488,6 +488,14 @@ code { font-size: .92em; padding: 1px 5px; border-radius: 6px; background: var(-
 .vm-sub:empty { display: none; }
 .vm-desc { font-size: 14px; color: var(--muted); overflow-wrap: anywhere; }
 .vm-specs { font-size: 13px; color: var(--muted); }
+.vm-addr { display: grid; gap: 4px; }
+.vm-web { font-size: 13px; color: var(--muted); overflow-wrap: anywhere; }
+.vm-web a { color: var(--accent); font-weight: 600; text-decoration: none; }
+.vm-web a:hover, .vm-web a:focus-visible { text-decoration: underline; }
+/* Two even rows of buttons at the bottom of the card, so cards next to each other line up. */
+.vm-actions { display: grid; gap: 8px; margin-top: auto; }
+.vm-btns { display: flex; gap: 8px; }
+.vm-btns .btn { flex: 1 1 0; min-width: 0; padding: 0 0.6rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .vm-meters { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
 .meter-head { display: flex; justify-content: space-between; gap: 8px; font-size: 13px; color: var(--muted); margin-bottom: 6px; }
 .meter-head b { color: var(--text); font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }

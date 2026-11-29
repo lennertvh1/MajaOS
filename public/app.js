@@ -5183,19 +5183,21 @@
   }
   function vmCardHtml(v) {
     const kind = vmKind(v.state), busy = S.vmBusy[v.id];
+    const live = kind === 'on' || kind === 'paused';
     const btn = (act, cls = '') => `<button class="btn ${cls}" type="button" data-vm="${esc(v.id)}" data-do="${act}"${busy ? ' disabled' : ''}>${t(VM_ACTS[act].label)}</button>`;
-    const open = (kind === 'on' || kind === 'paused') && v.webuiUrl
-      ? `<button class="btn primary" type="button" data-vm-webui="${esc(v.id)}" title="${esc(v.webuiUrl)}">${t('Open')}</button>` : '';
-    const main = open + (kind === 'on' ? btn('pause') + btn('reboot') + btn('stop', 'danger')
+    // Two even rows: what changes the VM's state, then the tools. Every button in a row is equally wide.
+    const power = kind === 'on' ? btn('pause') + btn('reboot') + btn('stop', 'danger')
       : kind === 'paused' ? btn('resume', 'primary')
       : kind === 'stopping' ? ''
-      : btn('start', 'primary') + btn('start-console')) +
-      (kind === 'on' || kind === 'paused' ? consoleLink(v.id, 'btn') : '') +
+      : btn('start', 'primary') + btn('start-console');
+    const tools = (live ? consoleLink(v.id, 'btn') : '') +
       `<button class="btn" type="button" data-vm-snaps="${esc(v.id)}"${busy ? ' disabled' : ''}>${t('Snapshots')}</button>` +
       `<button class="btn" type="button" data-vm-edit="${esc(v.id)}"${busy ? ' disabled' : ''}>${t('Edit')}</button>`;
     const force = kind === 'on' ? btn('force-stop', 'sm danger') + btn('reset', 'sm danger') : kind === 'off' ? '' : btn('force-stop', 'sm danger');
     const foot = kind === 'off' ? `<span class="row-sub">${t('No longer needed?')}</span>${btn('delete', 'sm danger')}`
       : `<span class="row-sub">${t('Not responding?')}</span>${force}`;
+    const web = live && v.webuiUrl
+      ? `<p class="vm-web"><span>${t('Web interface')}</span> <a href="${esc(v.webuiUrl)}" target="_blank" rel="noopener" data-vm-link="${esc(v.id)}">${esc(v.webuiUrl.replace(/\/$/, ''))}</a></p>` : '';
     return `<article class="widget vm-card ${kind}" data-card="${esc(v.id)}">
       <header class="vm-head">
         <span class="vm-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="13" rx="2"/><path d="M8 21h8M12 17v4"/></svg></span>
@@ -5203,11 +5205,13 @@
         <span class="pill ${VM_PILL[kind]}">${esc(vmStateText(v.state))}</span>
       </header>
       ${v.description ? `<p class="vm-desc">${esc(tr(v.description))}</p>` : ''}
-      ${kind === 'on' || kind === 'paused'
-        ? `<div class="vm-meters">${meterHtml('CPU', vmCpuPct(v), vmCpuText(v))}${meterHtml('RAM', vmRamPct(v), vmRamText(v))}</div>` : ''}
+      ${live ? `<div class="vm-meters">${meterHtml('CPU', vmCpuPct(v), vmCpuText(v))}${meterHtml('RAM', vmRamPct(v), vmRamText(v))}</div>` : ''}
       <p class="vm-specs">${esc(vmSpecs(v))}</p>
-      ${kind === 'on' || kind === 'paused' ? `<p class="vm-ip">${vmIpHtml(v)}</p>` : ''}
-      <div class="btn-row">${main}</div>
+      ${live ? `<div class="vm-addr"><p class="vm-ip">${vmIpHtml(v)}</p>${web}</div>` : ''}
+      <div class="vm-actions">
+        ${power ? `<div class="vm-btns">${power}</div>` : ''}
+        <div class="vm-btns">${tools}</div>
+      </div>
       <div class="vm-force">${foot}</div>
     </article>`;
   }
@@ -5289,8 +5293,6 @@
     if (e.target.closest('[data-vm-retry]')) { loadVms().catch(() => {}); return; }
     const edit = e.target.closest('[data-vm-edit]');
     if (edit) { vmEditWindow(edit.dataset.vmEdit); return; }
-    const web = e.target.closest('[data-vm-webui]');
-    if (web) { openVmUrl(S.vms.find((x) => x.id === web.dataset.vmWebui)); return; }
     const snaps = e.target.closest('[data-vm-snaps]');
     if (snaps) { vmEditWindow(snaps.dataset.vmSnaps, 'snapshots'); return; }
     const b = e.target.closest('[data-vm]'); if (!b) return;
@@ -12119,6 +12121,7 @@ sudo ./install.sh</pre></div>`}` : '') +
     const ext = e.target.closest('a[target="_blank"]');
     if (ext && api !== realApi) {
       e.preventDefault();
+      if (ext.dataset.vmLink) { openVmUrl((S.vms || []).find((x) => x.id === ext.dataset.vmLink)); return; }
       toast(t(ext.href.startsWith('vnc:') ? 'In the demo this opens the VM\'s screen on your own server.' : 'In the demo this opens the app on your own server.'));
       return;
     }
