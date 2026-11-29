@@ -3347,4 +3347,13 @@ window.TB_LANG.de = {
   "What happened on the server: who changed what, and the system's own messages. Useful when something goes wrong.": "Was auf dem Server passiert ist: wer was geändert hat und die eigenen Meldungen des Systems. Hilfreich, wenn etwas schiefgeht.",
   "The hardware and software of your server, and the versions of everything MajaOS uses.": "Die Hardware und Software deines Servers und die Versionen von allem, was MajaOS benutzt.",
   "These apps use their own address on {cards}: {apps}. While they run, that card can't go into the bridge. Stop them first and try again; afterwards their network moves to the bridge by itself.": "Diese Apps nutzen eine eigene Adresse auf {cards}: {apps}. Solange sie laufen, kann diese Karte nicht in die Bridge. Stoppe sie zuerst und versuche es erneut; danach zieht ihr Netzwerk von selbst auf die Bridge um.",
+  "Web interface": "Weboberfläche",
+  "The page that opens with Open on the VM, e.g. Home Assistant at http://[IP]:8123. [IP] becomes the VM's own address, so the link keeps working when the address changes.": "Die Seite, die sich mit Öffnen bei der VM öffnet, z. B. Home Assistant unter http://[IP]:8123. [IP] wird zur eigenen Adresse der VM, damit der Link auch funktioniert, wenn sich die Adresse ändert.",
+  "Insert VM address": "VM-Adresse einfügen",
+  "Leave empty if the VM has no web page.": "Leer lassen, wenn die VM keine Webseite hat.",
+  "Start the address with http:// or https://.": "Beginne die Adresse mit http:// oder https://.",
+  "[IP] becomes the VM's address as soon as it has one.": "[IP] wird zur Adresse der VM, sobald sie eine hat.",
+  "Opens {url}": "Öffnet {url}",
+  "Open web interface": "Weboberfläche öffnen",
+  "Fill in a web address that starts with http:// or https://, e.g. http://[IP]:8123.": "Gib eine Webadresse ein, die mit http:// oder https:// beginnt, z. B. http://[IP]:8123.",
 };

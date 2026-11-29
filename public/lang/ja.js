@@ -3347,4 +3347,13 @@ window.TB_LANG.ja = {
   "What happened on the server: who changed what, and the system's own messages. Useful when something goes wrong.": "サーバーで何が起きたか：誰が何を変更したか、そしてシステム自身のメッセージ。問題が起きたときに役立ちます。",
   "The hardware and software of your server, and the versions of everything MajaOS uses.": "サーバーのハードウェアとソフトウェア、そして MajaOS が使うすべてのバージョン。",
   "These apps use their own address on {cards}: {apps}. While they run, that card can't go into the bridge. Stop them first and try again; afterwards their network moves to the bridge by itself.": "これらのアプリは {cards} で独自のアドレスを使っています: {apps}。実行中はそのカードをブリッジに入れられません。先に停止してから、もう一度お試しください。その後、ネットワークは自動的にブリッジへ移動します。",
+  "Web interface": "Web インターフェース",
+  "The page that opens with Open on the VM, e.g. Home Assistant at http://[IP]:8123. [IP] becomes the VM's own address, so the link keeps working when the address changes.": "VM の「開く」で開くページです。例: Home Assistant なら http://[IP]:8123。[IP] は VM 自身のアドレスになるので、アドレスが変わってもリンクは使えます。",
+  "Insert VM address": "VM のアドレスを挿入",
+  "Leave empty if the VM has no web page.": "VM に Web ページがなければ空のままにします。",
+  "Start the address with http:// or https://.": "アドレスは http:// または https:// で始めてください。",
+  "[IP] becomes the VM's address as soon as it has one.": "[IP] は VM にアドレスが付くとそのアドレスになります。",
+  "Opens {url}": "{url} を開きます",
+  "Open web interface": "Web インターフェースを開く",
+  "Fill in a web address that starts with http:// or https://, e.g. http://[IP]:8123.": "http:// または https:// で始まる Web アドレスを入力してください。例: http://[IP]:8123。",
 };

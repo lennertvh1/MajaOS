@@ -1812,13 +1812,13 @@
 
   /* ---- VMs: Ubuntu shows the start delay (starts 45 s after opening the demo) */
   const vms = [
-    { name: 'Home Assistant OS', state: 'RUNNING', vcpus: 2, memory: 4 * GB, diskGb: 32, autostart: true, delay: 0,
+    { name: 'Home Assistant OS', state: 'RUNNING', vcpus: 2, memory: 4 * GB, diskGb: 32, autostart: true, delay: 0, webui: 'http://[IP]:8123',
       description: 'Home automation: lights, heating and the smart meter.', base: [3, 14], ram: [0.45, 0.55] },
     { name: 'Windows 11', state: 'SHUTOFF', vcpus: 4, memory: 8 * GB, diskGb: 64, autostart: false, delay: 0, description: '', base: [5, 30], ram: [0.6, 0.75] },
     { name: 'Ubuntu Server (test)', state: 'SHUTOFF', vcpus: 2, memory: 2 * GB, diskGb: 32, autostart: true, delay: 60,
       description: 'For trying things out.', base: [1, 8], ram: [0.3, 0.4], startsAt: Date.now() + 45000 },
   ];
-  const DEMO_IPS = { 'Home Assistant OS': ['192.168.1.40', 'fd00::5054:ff:fe6b:3c58'], 'Windows 11': ['192.168.122.45'], 'Ubuntu Server (test)': ['10.10.0.130'] };
+  const DEMO_IPS = { 'Home Assistant OS': ['192.168.1.40'], 'Windows 11': ['192.168.122.45'], 'Ubuntu Server (test)': ['10.10.0.130'] };
   const VNC_PW = { 'Home Assistant OS': 'q7Rk2mPa', 'Windows 11': 'Zt4wLs9e', 'Ubuntu Server (test)': 'Hn3vB8xc' };
   // Hardware per VM, in the same shape as lib/vmhw.js parseHardware().
   const nic = (type, source, model, mac) => ({ mac, type, source, model, locked: false });
@@ -1875,14 +1875,27 @@
   function vmOut(v) {
     tickVms();
     const run = v.state === 'RUNNING';
-    return {
+    const o = {
       id: v.name, name: v.name, state: v.state, vcpus: v.vcpus, memory: v.memory,
       cpu: run ? Math.round(rnd(v.base[0], v.base[1]) * 10) / 10 : isOn(v) ? 0 : null,
       memUsed: isOn(v) ? Math.round(v.memory * rnd(v.ram[0], v.ram[1])) : null,
       autostart: v.autostart, delay: v.delay, startsAt: v.startsAt || null, description: v.description,
       ips: isOn(v) ? (DEMO_IPS[v.name] || (DEMO_IPS[v.name] = ['192.168.1.' + (60 + Object.keys(DEMO_IPS).length)])) : [],
+      webui: v.webui || '', webuiUrl: null,
     };
+    if (isOn(v) && o.webui) o.webuiUrl = /\[IP\]/i.test(o.webui) ? (o.ips[0] ? o.webui.replace(/\[IP\]/gi, o.ips[0]) : null) : o.webui;
+    return o;
   }
+  // Like webuiFrom/webuiUrl in lib/vms.js.
+  function demoWebui(value) {
+    const v = String(value == null ? '' : value).trim();
+    if (!v) return '';
+    let ok = v.length <= 500 && /^https?:\/\//i.test(v) && !/[\s<>"]/.test(v);
+    if (ok) { try { new URL(v.replace(/\[IP\]/gi, '192.0.2.1')); } catch { ok = false; } }
+    if (!ok) throw err('Fill in a web address that starts with http:// or https://, e.g. http://[IP]:8123.');
+    return v;
+  }
+
   const findVm = (id) => { const v = vms.find((x) => x.name === decodeURIComponent(id)); if (!v) throw err('This VM does not exist (anymore).', 404); return v; };
   // Files for VMs, like lib/vmmedia.js: the ISO folder (uploads and downloads land there), and a few more on the pools.
   const vmIsos = [{ name: 'debian-13.1.0-amd64-netinst.iso', size: 754 * 1e6 }, { name: 'ubuntu-24.04.3-live-server-amd64.iso', size: 3.1 * 1e9 },
@@ -3798,10 +3811,11 @@
       if (inPlace && !/\.(qcow2|img|raw)$/i.test(srcPath)) throw err('Only a qcow2 or raw file can be used as it is (this one is ' + srcPath.split('.').pop() + '). Turn off Use the file as it is: MajaOS then makes a qcow2 copy.');
       const [ntype, nsrc] = String(body.network || opts.network).split(':');
       if (!(ntype === 'network' ? opts.networks : ntype === 'bridge' ? opts.bridges : []).some((x) => x.name === nsrc)) throw err('Choose a network for the VM.');
+      const webui = demoWebui(body.webui);
       await wait(1200);
       vms.push({ name, state: 'RUNNING', vcpus: body.vcpus, memory: Math.round(body.memoryGb * 1024) * 1048576, diskGb: body.diskGb || 32,
         autostart: !!body.autostart, delay: body.autostart ? body.delay || 0 : 0, description: String(body.description || '').trim(),
-        base: [20, 60], ram: [0.2, 0.35] });
+        webui, base: [20, 60], ram: [0.2, 0.35] });
       vmHw[name] = { nics: [nic(ntype, nsrc, nicModel, '52:54:00:' + [0, 0, 0].map(() => Math.floor(rnd(16, 255)).toString(16)).join(':'))],
         extra: [], cdrom: media === 'disk' ? null : '/tank/isos/' + body.source, boot: media === 'disk' ? 'disk' : 'cdrom', hostdevs: [], cpuPins: [],
         firmware, secureBoot: firmware === 'bios' ? null : body.secureBoot == null ? OS_FAMILY[osId] === 'windows' : !!body.secureBoot, tpm: body.tpm == null ? OS_FAMILY[osId] === 'windows' : !!body.tpm };
@@ -3815,6 +3829,7 @@
       // With pinned cores the number of vCPUs follows from them (the field is then disabled and not sent).
       if (Array.isArray(body.cpuPins) && body.cpuPins.length) body.vcpus = body.cpuPins.length; else if (body.vcpus == null) body.vcpus = v.vcpus;
       checkFields({ ...body, name: newName });
+      const webui = body.webui !== undefined ? demoWebui(body.webui) : v.webui || '';
       if (newName !== v.name && v.state !== 'SHUTOFF') throw err('Turn the VM off first to change its name.', 409);
       if (newName !== v.name && vms.some((x) => x.name === newName)) throw err('A VM named ' + newName + ' already exists.', 409);
       const memory = Math.round(body.memoryGb * 1024) * 1048576;
@@ -3822,7 +3837,7 @@
       const restartNeeded = v.state !== 'SHUTOFF' && (hwChanged || body.vcpus !== v.vcpus || memory !== v.memory);
       if (newName !== v.name) { VNC_PW[newName] = VNC_PW[v.name]; vmHw[newName] = hwOf(v); v.name = newName; }
       Object.assign(v, { vcpus: body.vcpus, memory, description: String(body.description || '').trim(),
-        autostart: !!body.autostart, delay: body.autostart ? body.delay || 0 : v.delay });
+        autostart: !!body.autostart, delay: body.autostart ? body.delay || 0 : v.delay, webui });
       return { name: v.name, restartNeeded };
     }
     m = path.match(/^\/api\/vms\/([^/]+)\/(start|stop|reboot|pause|resume|force-stop|reset)$/);

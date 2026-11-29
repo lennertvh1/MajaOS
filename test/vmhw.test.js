@@ -356,3 +356,19 @@ test('TPM on and off, and another bus for an existing disk', () => {
   // The disk's PCI address belonged to virtio; the network card keeps its own.
   assert.equal((out.match(/<address /g) || []).length, 1);
 });
+
+test('VM web interface: [IP] becomes the VM\'s first IPv4 address', () => {
+  const vms = require('../lib/vms');
+  assert.equal(vms.webuiFrom('  http://[IP]:8123 '), 'http://[IP]:8123');
+  assert.equal(vms.webuiFrom(''), null);
+  assert.equal(vms.webuiFrom(null), null);
+  assert.equal(vms.webuiFrom('https://ha.example.com/lovelace'), 'https://ha.example.com/lovelace');
+  for (const bad of ['[IP]:8123', 'ftp://[IP]', 'http://[IP] :8123', 'javascript:alert(1)', 'http://' + 'a'.repeat(500)]) {
+    assert.throws(() => vms.webuiFrom(bad), /starts with http/, bad);
+  }
+  assert.equal(vms.webuiUrl('http://[IP]:8123', ['10.10.10.137']), 'http://10.10.10.137:8123');
+  assert.equal(vms.webuiUrl('https://[ip]/', ['fd00::1', '10.0.0.5']), 'https://10.0.0.5/');
+  assert.equal(vms.webuiUrl('http://[IP]:8123', []), null);
+  assert.equal(vms.webuiUrl('https://ha.example.com', []), 'https://ha.example.com');
+  assert.equal(vms.webuiUrl('', ['10.0.0.5']), null);
+});

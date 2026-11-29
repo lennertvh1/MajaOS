@@ -2494,10 +2494,11 @@
     menu.dataset.forApp = a.id; // not data-app: the tiles' click handling reacts to that
     placeMenu(x, y, opener);
   }
-  const VM_MENU_ICON = { reboot: 'restart', edit: 'settings', 'snap-revert': 'restart' };
+  const VM_MENU_ICON = { reboot: 'restart', edit: 'settings', 'snap-revert': 'restart', webui: 'open' };
   function openVmMenu(v, x, y, opener) {
     const kind = vmKind(v.state), busy = S.vmBusy[v.id];
     const items = [
+      (kind === 'on' || kind === 'paused') && v.webuiUrl && ['webui', t('Open web interface')],
       kind !== 'on' && kind !== 'paused' && kind !== 'stopping' && ['start', t('Start')],
       kind !== 'on' && kind !== 'paused' && kind !== 'stopping' && ['start-console', t('Start with console')],
       kind === 'paused' && ['resume', t('Resume')],
@@ -5183,7 +5184,9 @@
   function vmCardHtml(v) {
     const kind = vmKind(v.state), busy = S.vmBusy[v.id];
     const btn = (act, cls = '') => `<button class="btn ${cls}" type="button" data-vm="${esc(v.id)}" data-do="${act}"${busy ? ' disabled' : ''}>${t(VM_ACTS[act].label)}</button>`;
-    const main = (kind === 'on' ? btn('pause') + btn('reboot') + btn('stop', 'danger')
+    const open = (kind === 'on' || kind === 'paused') && v.webuiUrl
+      ? `<button class="btn primary" type="button" data-vm-webui="${esc(v.id)}" title="${esc(v.webuiUrl)}">${t('Open')}</button>` : '';
+    const main = open + (kind === 'on' ? btn('pause') + btn('reboot') + btn('stop', 'danger')
       : kind === 'paused' ? btn('resume', 'primary')
       : kind === 'stopping' ? ''
       : btn('start', 'primary') + btn('start-console')) +
@@ -5242,7 +5245,7 @@
     const shown = all.filter((v) => vmMatches(v, S.vmFilter) && (!q || v.name.toLowerCase().includes(q)));
     if (!shown.length) return show(`<p class="empty">${t("No VMs match.")}</p>`);
 
-    const sig = shown.map((v) => [v.id, v.state, S.vmBusy[v.id] || '', v.autostart, v.delay, !!v.startsAt, v.vcpus, v.memory, v.description, (v.ips || []).join(',')].join('|')).join('\n');
+    const sig = shown.map((v) => [v.id, v.state, S.vmBusy[v.id] || '', v.autostart, v.delay, !!v.startsAt, v.vcpus, v.memory, v.description, (v.ips || []).join(','), v.webuiUrl || ''].join('|')).join('\n');
     if (sig === vmSig) { shown.forEach(patchVmCard); return; }
     vmSig = sig;
     list.innerHTML = shown.map(vmCardHtml).join('');
@@ -5259,6 +5262,7 @@
   async function vmCommand(v, act) {
     if (!v || S.vmBusy[v.id]) return;
     if (act === 'console') return openConsole(v.id);
+    if (act === 'webui') return openVmUrl(v);
     if (act === 'start-console') return vmRun(v, 'start-console', () => api.post('/api/vms/' + encodeURIComponent(v.id) + '/start'), () => openConsole(v.id));
     if (act === 'edit') return vmEditWindow(v.id);
     if (act === 'snapshot') return vmEditWindow(v.id, 'snapshots', { snapNew: true });
@@ -5285,6 +5289,8 @@
     if (e.target.closest('[data-vm-retry]')) { loadVms().catch(() => {}); return; }
     const edit = e.target.closest('[data-vm-edit]');
     if (edit) { vmEditWindow(edit.dataset.vmEdit); return; }
+    const web = e.target.closest('[data-vm-webui]');
+    if (web) { openVmUrl(S.vms.find((x) => x.id === web.dataset.vmWebui)); return; }
     const snaps = e.target.closest('[data-vm-snaps]');
     if (snaps) { vmEditWindow(snaps.dataset.vmSnaps, 'snapshots'); return; }
     const b = e.target.closest('[data-vm]'); if (!b) return;
@@ -5330,12 +5336,51 @@
   function vmDescAutoFields(d) {
     return `<label class="fld"><span>${t('Description')} <em class="muted">${t('(optional)')}</em></span>
         <textarea class="field" name="description" rows="2" maxlength="2000">${esc(d.description || '')}</textarea></label>
+      ${vmWebuiField(d)}
       <fieldset class="fld autostart">
         <label class="check"><input type="checkbox" name="autostart"${d.autostart ? ' checked' : ''}> ${t('Start automatically when the server starts')}</label>
         <label class="fld"><span>${t('Start delay (seconds)')} ${hint(t('For example 60: the VM starts 1 minute after the server, so the server can start up calmly first.'))}</span>
           <input class="field" name="delay" type="number" min="0" max="3600" step="5" value="${esc(d.delay || 0)}"${d.autostart ? '' : ' disabled'}>
           </label>
       </fieldset>`;
+  }
+  // The VM's web interface: an address with [IP] for the VM's own address. Insert VM address puts [IP] where the cursor is.
+  function vmWebuiField(d) {
+    return `<div class="fld"><span>${t('Web interface')} <em class="muted">${t('(optional)')}</em>
+        ${hint(t('The page that opens with Open on the VM, e.g. Home Assistant at http://[IP]:8123. [IP] becomes the VM\'s own address, so the link keeps working when the address changes.'))}</span>
+        <div class="vm-webui-row"><input class="field" name="webui" value="${esc(d.webui || '')}" placeholder="http://[IP]:8123" maxlength="500"
+          autocomplete="off" spellcheck="false" aria-label="${t('Web interface')}">
+          <button class="btn" type="button" data-webui-ip>${t('Insert VM address')}</button></div>
+        <small data-webui-preview></small></div>`;
+  }
+  function wireWebui(form, ips = []) {
+    const input = form.elements.webui; if (!input) return;
+    const preview = $('[data-webui-preview]', form);
+    const ip = (ips || [])[0];
+    const paint = () => {
+      const v = input.value.trim();
+      if (!v) { preview.textContent = t('Leave empty if the VM has no web page.'); return; }
+      if (!/^https?:\/\//i.test(v)) { preview.textContent = t('Start the address with http:// or https://.'); return; }
+      if (/\[IP\]/i.test(v) && !ip) { preview.textContent = t('[IP] becomes the VM\'s address as soon as it has one.'); return; }
+      preview.textContent = t('Opens {url}', { url: v.replace(/\[IP\]/gi, ip || '') });
+    };
+    $('[data-webui-ip]', form).addEventListener('click', () => {
+      const v = input.value;
+      if (!v.trim()) input.value = 'http://[IP]';
+      else {
+        const a = input.selectionStart ?? v.length, b = input.selectionEnd ?? v.length;
+        input.value = v.slice(0, a) + '[IP]' + v.slice(b);
+        input.setSelectionRange(a + 4, a + 4);
+      }
+      input.focus(); paint();
+    });
+    input.addEventListener('input', paint);
+    paint();
+  }
+  function openVmUrl(v) {
+    if (!v || !v.webuiUrl) return;
+    if (api !== realApi) { toast(t('In the demo this opens {name} at {url}', { name: v.name, url: v.webuiUrl })); return; }
+    window.open(v.webuiUrl, '_blank', 'noopener');
   }
   // List of networks: "network:<name>" (libvirt) or "bridge:<name>" (a bridge of the server).
   const NET_MODE = { nat: 'NAT', isolated: 'Isolated', bridge: 'Bridge', route: 'Routed', open: 'Open' };
@@ -5629,6 +5674,7 @@
     };
     showTab(tab);
     wireAutostart(form);
+    wireWebui(form, d.ips);
 
     body.addEventListener('click', (e) => {
       const tb = e.target.closest('[data-vtab]'); if (tb) { showTab(tb.dataset.vtab); return; }
@@ -5701,9 +5747,9 @@
       { id: 'linux', label: 'Linux (other)', family: 'linux', vcpus: 2, memoryGb: 4, diskGb: 32, help: 'Any other Linux distribution, from its ISO.' },
     ] },
     { group: 'Appliances', items: [
-      { id: 'haos', label: 'Home Assistant OS', family: 'linux', media: 'disk', vcpus: 2, memoryGb: 4, help: 'Use an existing disk file, such as the qcow2 file of Home Assistant OS. MajaOS makes a copy of it.' },
-      { id: 'truenas', label: 'TrueNAS SCALE', family: 'linux', vcpus: 2, memoryGb: 8, diskGb: 32 },
-      { id: 'opnsense', label: 'OPNsense / pfSense', family: 'bsd', vcpus: 2, memoryGb: 4, diskGb: 32, help: 'A firewall or router. Add a second network card in Edit for your internet connection.' },
+      { id: 'haos', label: 'Home Assistant OS', family: 'linux', media: 'disk', vcpus: 2, memoryGb: 4, webui: 'http://[IP]:8123', help: 'Use an existing disk file, such as the qcow2 file of Home Assistant OS. MajaOS makes a copy of it.' },
+      { id: 'truenas', label: 'TrueNAS SCALE', family: 'linux', vcpus: 2, memoryGb: 8, diskGb: 32, webui: 'http://[IP]' },
+      { id: 'opnsense', label: 'OPNsense / pfSense', family: 'bsd', vcpus: 2, memoryGb: 4, diskGb: 32, webui: 'https://[IP]', help: 'A firewall or router. Add a second network card in Edit for your internet connection.' },
     ] },
     { group: 'Windows', items: [
       { id: 'windows11', label: 'Windows 11', family: 'windows', tpm: true, vcpus: 4, memoryGb: 8, diskGb: 64, help: 'Windows 11 with TPM and UEFI. The disk uses SATA so the installer sees it right away.' },
@@ -5770,7 +5816,7 @@
           ${media === 'disk' ? `<label class="check"><input type="checkbox" name="inPlace"${inPlace ? ' checked' : ''}> ${t('Use the file as it is (no copy)')}
             ${hint(t('The file itself becomes the VM\'s disk: no copy and no extra space, but the VM changes it. Removing the VM keeps the file. Only qcow2 and raw files. Without this, MajaOS makes a qcow2 copy and leaves the file untouched.'))}</label>` : ''}
           ${(() => { const v = { name: keep ? keep.name : '', vcpus: k.vcpus, memory: k.memoryGb * 1073741824, diskGb: media === 'disk' ? undefined : (k.diskGb || 32),
-            autostart: false, delay: 0, description: keep ? keep.description : '' }; return vmNameField(v) + vmSizeFields(v, opts) + `
+            autostart: false, delay: 0, description: keep ? keep.description : '', webui: keep && keep.webui != null ? keep.webui : k.webui || '' }; return vmNameField(v) + vmSizeFields(v, opts) + `
           <label class="fld"><span>${t('Network')}</span><select class="field" name="network">${vmNetOptions(opts, keep && keep.network || opts.network)}</select>
             <small>${t(VM_NET_HELP)}</small></label>` + vmDescAutoFields(v); })()}
           <details class="adv"><summary>${t('Advanced')}</summary><div class="form" style="margin-top:10px">
@@ -5788,6 +5834,7 @@
           <div class="btn-row"><button class="btn primary" type="submit"${blocked || srcJob ? ' disabled' : ''}>${t('Create')}</button><button class="btn" type="button" data-close>${t('Cancel')}</button></div>
         </form>`;
       wireAutostart($('#vmForm'));
+      wireWebui($('#vmForm'));
       paintJob();
     };
     // The upload or download that is running: a bar under the buttons, with Stop. Drawn again after every draw().
@@ -5802,7 +5849,8 @@
     };
     draw();
     const body = $('#winBody');
-    const keepOf = (f) => ({ name: f.elements.name.value, description: f.elements.description.value, source: f.elements.source && f.elements.source.value, network: f.elements.network.value });
+    const keepOf = (f) => ({ name: f.elements.name.value, description: f.elements.description.value, source: f.elements.source && f.elements.source.value, network: f.elements.network.value,
+      webui: f.elements.webui ? f.elements.webui.value : null });
     const redraw = (source) => { const f = $('#vmForm'); if (!f) return; const keep = keepOf(f); if (source !== undefined) keep.source = source; inPlace = !!(f.elements.inPlace && f.elements.inPlace.checked); draw(keep); };
     const sizeText = (done, total) => total ? t('{done} of {total}', { done: bytes(done), total: bytes(total) }) : bytes(done);
     // After an upload or download: read the folder again and choose the new file.
@@ -5862,6 +5910,8 @@
       if (e.target.name === 'inPlace') { inPlace = e.target.checked; return; }
       if (e.target.name !== 'os') return;
       const keep = keepOf($('#vmForm'));
+      // The web interface follows the system as long as it is still the previous system's suggestion.
+      if ((keep.webui || '') === (vmOs(osId).webui || '')) keep.webui = null;
       osId = e.target.value; media = vmOs(osId).media || 'iso'; draw(keep);
       $('#vmForm').elements.os.focus();
     });

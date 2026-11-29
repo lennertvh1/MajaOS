@@ -1703,6 +1703,9 @@ details.upd-older summary { cursor: pointer; font-weight: 600; margin: 14px 0 4p
 /* IP addresses of VMs */
 .vm-ip { font-size: 13px; color: var(--muted); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
 .vm-ip b { color: var(--text); font-weight: 600; }
+.vm-webui-row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.vm-webui-row .field { flex: 1 1 220px; min-width: 0; }
+.vm-webui-row .btn { white-space: nowrap; }
 .widgets.editing .widget-head > :not(h2) { visibility: hidden; } /* room for the little buttons */
 .field.sm { height: 32px; min-width: 150px; font-size: 13px; border-radius: 9px; flex: 0 1 auto; }
 

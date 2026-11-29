@@ -3347,4 +3347,13 @@ window.TB_LANG.zh = {
   "What happened on the server: who changed what, and the system's own messages. Useful when something goes wrong.": "服务器上发生了什么：谁改了什么，以及系统自身的消息。出问题时很有用。",
   "The hardware and software of your server, and the versions of everything MajaOS uses.": "服务器的硬件和软件，以及 MajaOS 使用的所有组件的版本。",
   "These apps use their own address on {cards}: {apps}. While they run, that card can't go into the bridge. Stop them first and try again; afterwards their network moves to the bridge by itself.": "这些应用在 {cards} 上使用自己的地址：{apps}。它们运行期间，该网卡无法加入网桥。请先停止它们再重试；之后它们的网络会自动移到网桥上。",
+  "Web interface": "网页界面",
+  "The page that opens with Open on the VM, e.g. Home Assistant at http://[IP]:8123. [IP] becomes the VM's own address, so the link keeps working when the address changes.": "在 VM 上点击“打开”时打开的页面，例如 Home Assistant 的 http://[IP]:8123。[IP] 会替换为 VM 自己的地址，地址变化后链接仍然有效。",
+  "Insert VM address": "插入 VM 地址",
+  "Leave empty if the VM has no web page.": "如果 VM 没有网页，请留空。",
+  "Start the address with http:// or https://.": "地址请以 http:// 或 https:// 开头。",
+  "[IP] becomes the VM's address as soon as it has one.": "VM 获得地址后，[IP] 就会变成该地址。",
+  "Opens {url}": "打开 {url}",
+  "Open web interface": "打开网页界面",
+  "Fill in a web address that starts with http:// or https://, e.g. http://[IP]:8123.": "请输入以 http:// 或 https:// 开头的网址，例如 http://[IP]:8123。",
 };
