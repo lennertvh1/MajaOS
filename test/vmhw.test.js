@@ -246,6 +246,35 @@ test('IP addresses of a VM (virsh domifaddr)', () => {
   assert.deepEqual(vms.usableIps(vms.parseDomifaddr(' Name       MAC address          Protocol     Address\n----\n')), []);
 });
 
+test('IP addresses of a VM: only its own cards, not the networks inside the guest (Home Assistant OS)', () => {
+  const vms = require('../lib/vms');
+  const agent = ` Name       MAC address          Protocol     Address
+-------------------------------------------------------------------------------
+ lo         00:00:00:00:00:00    ipv4         127.0.0.1/8
+ -          -                    ipv6         ::1/128
+ enp0s3     52:54:00:7c:b7:40    ipv4         10.10.10.137/24
+ -          -                    ipv6         fda9:19f1:9a37:6a33:953f:1e52:7257:8f42/64
+ -          -                    ipv6         fe80::1c3a:9d2f:4e10:77a1/64
+ hassio     02:42:d1:0e:5a:11    ipv4         172.30.32.1/23
+ -          -                    ipv6         fd0c:ac1e:2100::1/48
+ docker0    02:42:77:3b:91:c2    ipv4         172.30.232.1/23
+ -          -                    ipv6         fdf5:51e6:69c2::1/48
+ veth8a1b2c3 6a:1f:00:aa:bb:cc   ipv6         fe80::681f:ff:feaa:bbcc/64
+`;
+  const list = vms.parseDomifaddr(agent);
+  assert.equal(list[3].iface, 'enp0s3');
+  assert.equal(list[3].mac, '52:54:00:7c:b7:40');
+  assert.equal(list[6].iface, 'hassio');
+  const want = ['10.10.10.137', 'fda9:19f1:9a37:6a33:953f:1e52:7257:8f42'];
+  assert.deepEqual(vms.usableIps(list, ['52:54:00:7C:B7:40']), want);
+  // Without the VM's MACs (or none match): the guest's own bridges are left out by name.
+  assert.deepEqual(vms.usableIps(list), want);
+  assert.deepEqual(vms.usableIps(list, ['52:54:00:00:00:01']), want);
+  // The MACs come from the domain XML.
+  const info = vms.parseDomainXml(`<domain><name>ha</name><devices><interface type='bridge'><mac address='52:54:00:7C:B7:40'/><source bridge='br0'/></interface></devices></domain>`);
+  assert.deepEqual(info.macs, ['52:54:00:7c:b7:40']);
+});
+
 test('Secure Boot: read from the firmware choice or the loader, and switched off', () => {
   const sbOn = `<domain type='kvm'>
   <name>haos</name>
