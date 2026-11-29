@@ -2409,3 +2409,7 @@ button.snap-node:hover { background: var(--glass-hover); }
 .deb-planned { margin-top: 6px; color: var(--accent); display: flex; flex-wrap: wrap; gap: 4px 10px; align-items: center; }
 .deb-sched-wrap .deb-sched { margin-top: 10px; }
 .upd-text .deb-planned b { font-size: inherit; display: inline; font-weight: 600; }
+
+/* Settings → Storage → Disk sleep: a pool, then its disks a little indented */
+.rows > li.sleep-pool { background: color-mix(in srgb, var(--track) 55%, transparent); }
+.rows li.sleep-disk > div:first-child { padding-left: 18px; }

@@ -63,7 +63,43 @@ test('saving: only times from the list, a disk back to the default with null', a
   await assert.rejects(sd.save({ disks: { '../x': 10 } }), /Unknown disk/);
   const file = path.join(process.env.DATA_DIR, 'spindown.json');
   await sd.save({ minutes: 20, disks: { 's:A': 60 } }).catch(() => {}); // status() may fail without lsblk; the file is written first
-  assert.deepEqual(JSON.parse(fs.readFileSync(file, 'utf8')), { minutes: 20, disks: { 's:A': 60 } });
-  await sd.save({ disks: { 's:A': null } }).catch(() => {});
-  assert.deepEqual(JSON.parse(fs.readFileSync(file, 'utf8')), { minutes: 20, disks: {} });
+  assert.deepEqual(JSON.parse(fs.readFileSync(file, 'utf8')), { minutes: 20, pools: {}, disks: { 's:A': 60 } });
+  await sd.save({ disks: { 's:A': null }, pools: { tank: 45 } }).catch(() => {});
+  assert.deepEqual(JSON.parse(fs.readFileSync(file, 'utf8')), { minutes: 20, pools: { tank: 45 }, disks: {} });
+  await assert.rejects(sd.save({ pools: { '../x': 10 } }), /Unknown pool/);
+  await sd.save({ pools: { tank: null } }).catch(() => {});
+  assert.deepEqual(JSON.parse(fs.readFileSync(file, 'utf8')).pools, {});
+});
+
+test('the time for a disk: its own, else its pool\'s, else the default', () => {
+  const cfg = { minutes: 30, pools: { tank: 15, cold: 0 }, disks: { 's:A': 60 } };
+  assert.equal(sd.minutesFor(cfg, 's:A', 'tank'), 60);
+  assert.equal(sd.minutesFor(cfg, 's:B', 'tank'), 15);
+  assert.equal(sd.minutesFor(cfg, 's:B', 'cold'), 0);
+  assert.equal(sd.minutesFor(cfg, 's:B', null), 30);
+});
+
+test('the disks of a ZFS pool sleep together; a pool with mixed disks one by one', () => {
+  sd._seen.clear();
+  const disks = [{ name: 'sda', serial: 'A', pool: 'tank', together: true }, { name: 'sdb', serial: 'B', pool: 'tank', together: true },
+    { name: 'sdc', serial: 'C', pool: 'mix' }, { name: 'sdd', serial: 'D', pool: 'mix' }];
+  const cfg = { minutes: 10, pools: {}, disks: {} };
+  const t0 = 1_000_000, min = 60000;
+  sd.observe({ sda: 1, sdb: 1, sdc: 1, sdd: 1 }, disks, cfg, t0);
+  sd.observe({ sda: 1, sdb: 2, sdc: 1, sdd: 2 }, disks, cfg, t0 + 5 * min); // sdb and sdd used at 5 min
+  // 10 min: sda is due but sdb isn't yet, so tank waits; sdc of the mixed pool goes alone.
+  assert.deepEqual(sd.observe({ sda: 1, sdb: 2, sdc: 1, sdd: 2 }, disks, cfg, t0 + 10 * min).map((d) => d.name), ['sdc']);
+  sd._seen.get('sdc').asleep = true;
+  assert.deepEqual(sd.observe({ sda: 1, sdb: 2, sdc: 1, sdd: 2 }, disks, cfg, t0 + 15 * min).map((d) => d.name), ['sda', 'sdb', 'sdd']);
+});
+
+test('virsh domblklist: the files of the disks', () => {
+  const out = ` Type   Device   Target   Source
+------------------------------------------------------------
+ file   disk     vda      /fast/vms/haos/haos.qcow2
+ file   cdrom    sda      /tank/isos/debian.iso
+ block  disk     vdb      /dev/zvol/tank/vm1
+ file   cdrom    sdb      -
+`;
+  assert.deepEqual(sd.parseDomblklist(out), ['/fast/vms/haos/haos.qcow2', '/dev/zvol/tank/vm1']);
 });

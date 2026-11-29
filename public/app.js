@@ -4748,6 +4748,8 @@
       const sc = p.last && p.last.scrub;
       return base + (sc ? ' ' + (sc.ok ? t('Last check {when}: no errors.', { when: when(sc.at) }) : t('Last check {when} failed: {error}', { when: when(sc.at), error: tr(sc.error || '') })) : '');
     };
+    // Disk sleep for a pool with hard disks: opens Settings → Storage at Disk sleep.
+    const sleepBtn = (p) => (s.disks.some((d) => d.pool === p.name && d.rotational) ? `<button class="btn sm" type="button" data-sleep-link="${esc(p.name)}">${t('Disk sleep')}</button>` : '');
     const mixedBlock = (p) => {
       const disks = s.disks.filter((d) => d.pool === p.name);
       const missing = (p.members || []).filter((m) => !m.present || !m.mounted);
@@ -4772,7 +4774,7 @@
           <button class="btn sm" type="button" data-mx-act="stop"${busy ? '' : ' hidden'}>${t('Stop')}</button>
           <label class="mx-sched small muted">${t('Update automatically')}
             <select class="field sm" data-mx-sched>${[['hourly', t('Every hour')], ['daily', t('Every night')], ['weekly', t('Every week')], ['manual', t('Only by hand')]].map(([k, l]) => `<option value="${k}"${k === every ? ' selected' : ''}>${esc(l)}</option>`).join('')}</select></label>` : ''}
-          <span class="grow"></span><button class="btn sm danger" type="button" data-mx-act="remove">${t('Remove pool')}</button></div>
+          ${sleepBtn(p)}<span class="grow"></span><button class="btn sm danger" type="button" data-mx-act="remove">${t('Remove pool')}</button></div>
         ${diskList(disks, p.members)}
       </section>`;
     };
@@ -4786,7 +4788,7 @@
         <div class="pool-acts">
           ${p.scrub && p.scrub.running ? `<button class="btn sm" type="button" data-zp-act="scrub-stop">${t('Stop check')}</button>` : `<button class="btn sm" type="button" data-zp-act="scrub">${t('Check now')}</button>`}
           <button class="btn sm" type="button" data-zp-act="export">${t('Disconnect')}</button>
-          <span class="grow"></span><button class="btn sm danger" type="button" data-zp-act="destroy">${t('Delete pool')}</button></div>
+          ${sleepBtn(p)}<span class="grow"></span><button class="btn sm danger" type="button" data-zp-act="destroy">${t('Delete pool')}</button></div>
         ${diskList(disks)}
       </section>`;
     };
@@ -4875,6 +4877,10 @@
       }).catch(() => {});
     };
     s.pools.filter((p) => p.kind === 'mixed' && p.job && !p.job.done).forEach((p) => follow(p.name));
+    $('#poolsBox').addEventListener('click', (e) => {
+      if (!e.target.closest('[data-sleep-link]')) return;
+      scrollToSleep = true; goSettings('settings/storage');
+    });
     // ZFS: check now / stop, disconnect (the files stay), delete (everything is erased).
     $('#poolsBox').addEventListener('click', async (e) => {
       const b = e.target.closest('[data-zp-act]'); if (!b) return;
@@ -7143,41 +7149,64 @@
 
   /* --- Storage: where app data, VM disks, ISOs and shared folders are, and moving app data to another pool */
   const MIGRATE_STEPS = { prepare: 'Preparing', stop: 'Stopping apps', copy: 'Copy', compose: 'Updating compose files', start: 'Starting apps', done: 'Ready' };
-  // Disk sleep (lib/spindown.js): hard disks without reads or writes for a while go to standby.
+  // Disk sleep (lib/spindown.js): hard disks without reads or writes for a while go to standby. A time per pool (the
+  // disks of a ZFS pool sleep together), per disk outside a ZFS pool, and what keeps a pool awake.
+  let scrollToSleep = false;
   async function sleepSection(box) {
     let d;
     try { d = await api.get('/api/spindown'); } catch (e) { box.innerHTML = `<p class="notice bad"><span>${esc(tr(e.message))}</span></p>`; return; }
     if (!box.isConnected) return;
     const label = (m) => (!m ? t('Never') : m % 60 ? duration(m * 60) : m === 60 ? t('1 hour') : t('{n} hours', { n: m / 60 }));
-    const opts = (cur, withDefault) => (withDefault ? `<option value=""${cur == null ? ' selected' : ''}>${esc(t('Default ({time})', { time: label(d.minutes) }))}</option>` : '') +
+    const opts = (cur, dflt) => (dflt != null ? `<option value=""${cur == null ? ' selected' : ''}>${esc(t('Default ({time})', { time: label(dflt) }))}</option>` : '') +
       d.choices.map((m) => `<option value="${m}"${cur === m ? ' selected' : ''}>${esc(label(m))}</option>`).join('');
-    const state = (x) => x.state === 'standby' ? `<span class="pill ok">${t('Asleep')}</span>`
-      : x.state === 'active' ? `<span class="pill">${t('Spinning')}</span>` : `<span class="pill">${t('Unknown')}</span>`;
+    const pill = (st) => st === 'standby' ? `<span class="pill ok">${t('Asleep')}</span>`
+      : st === 'active' ? `<span class="pill">${t('Spinning')}</span>` : `<span class="pill">${t('Unknown')}</span>`;
     const sub = (x) => [bytes(x.size), x.name, x.state === 'active' && x.idle != null ? t('Not used for {time}', { time: duration(x.idle) }) : '',
       x.error ? t('Could not put it to sleep: {error}', { error: tr(x.error) }) : ''].filter(Boolean).map(esc).join(' · ');
+    const can = d.available !== false;
+    const diskRow = (x, own, dflt) => `<li class="${x.pool ? 'sleep-disk' : ''}"><div><div class="row-title">${esc(x.model || x.name)} ${pill(x.state)}</div><div class="row-sub">${sub(x)}</div></div>
+      <div class="row-side btn-row">${own ? `<select class="field sm" data-sleep-disk="${esc(x.key)}" aria-label="${esc(t('Sleep after') + ': ' + (x.model || x.name))}">${opts(x.minutes, dflt)}</select>` : ''}
+        ${x.state !== 'standby' && can && own ? `<button class="btn sm" type="button" data-sleep-now="${esc(x.name)}">${t('Sleep now')}</button>` : ''}</div></li>`;
+    const poolRow = (p) => {
+      const ds = d.disks.filter((x) => x.pool === p.name);
+      const st = ds.every((x) => x.state === 'standby') ? 'standby' : ds.some((x) => x.state === 'active') ? 'active' : 'unknown';
+      const how = p.together ? t('The disks sleep together') : t('Each disk sleeps on its own');
+      return `<li class="sleep-pool"><div><div class="row-title">${esc(t('Pool {name}', { name: p.name }))} ${pill(st)}</div>
+          <div class="row-sub">${esc(t(ds.length === 1 ? '{n} hard disk' : '{n} hard disks', { n: ds.length }))} · ${esc(how)}</div>
+          ${p.awake.length && p.effective ? `<div class="row-sub temp-warn">${esc(t('Kept awake by: {list}', { list: p.awake.map(tr).join(', ') }))} ${hint(t('These apps and VMs read or write on the pool, so its disks wake up again. Put their data on another pool (e.g. an SSD pool) to let these disks sleep.'))}</div>` : ''}</div>
+        <div class="row-side btn-row"><select class="field sm" data-sleep-pool="${esc(p.name)}" aria-label="${esc(t('Sleep after') + ': ' + p.name)}">${opts(p.minutes, d.minutes)}</select>
+          ${st !== 'standby' && can ? `<button class="btn sm" type="button" data-sleep-pool-now="${esc(p.name)}">${t('Sleep now')}</button>` : ''}</div></li>
+        ${ds.map((x) => diskRow(x, !p.together, p.effective)).join('')}`;
+    };
+    const loose = d.disks.filter((x) => !x.pool || !(d.pools || []).some((p) => p.name === x.pool));
     box.innerHTML = `<h2 class="pane-title">${t('Disk sleep')} ${hint(t('A hard disk that isn\'t read or written for this long goes to sleep: quieter, cooler and less power. The first file you open after that takes about 10 seconds while it spins up. Apps or VMs on a pool keep its disks awake. SSDs are left alone.'))}</h2>
-      ${d.available === false ? `<p class="notice bad"><span>${t('hdparm is not installed on the server. Install it with: apt install hdparm')}</span></p>` : ''}
+      ${!can ? `<p class="notice bad"><span>${t('hdparm is not installed on the server. Install it with: apt install hdparm')}</span></p>` : ''}
       ${d.disks.length ? `<ul class="rows">
-        <li><div><div class="row-title">${t('Every hard disk')}</div><div class="row-sub">${t('Unless a disk has its own time below.')}</div></div>
-          <div class="row-side"><select class="field sm" data-sleep-default aria-label="${t('Sleep after')}">${opts(d.minutes, false)}</select></div></li>
-        ${d.disks.map((x) => `<li><div><div class="row-title">${esc(x.model || x.name)} ${state(x)}</div><div class="row-sub">${sub(x)}</div></div>
-          <div class="row-side btn-row"><select class="field sm" data-sleep-disk="${esc(x.key)}" aria-label="${esc(t('Sleep after') + ': ' + (x.model || x.name))}">${opts(x.minutes, true)}</select>
-            ${x.state !== 'standby' && d.available !== false ? `<button class="btn sm" type="button" data-sleep-now="${esc(x.name)}">${t('Sleep now')}</button>` : ''}</div></li>`).join('')}
+        <li><div><div class="row-title">${t('Every hard disk')}</div><div class="row-sub">${t('Unless a pool or a disk has its own time below.')}</div></div>
+          <div class="row-side"><select class="field sm" data-sleep-default aria-label="${t('Sleep after')}">${opts(d.minutes, null)}</select></div></li>
+        ${(d.pools || []).map(poolRow).join('')}
+        ${loose.length && (d.pools || []).length ? `<li class="sleep-pool"><div><div class="row-title">${t('Not in a pool')}</div></div></li>` : ''}
+        ${loose.map((x) => diskRow(x, true, d.minutes)).join('')}
       </ul>` : `<p class="muted">${t('There are no hard disks in this server.')}</p>`}`;
+    if (scrollToSleep) { scrollToSleep = false; box.scrollIntoView({ block: 'start', behavior: 'smooth' }); }
     box.onchange = async (e) => {
-      const def = e.target.closest('[data-sleep-default]'), one = e.target.closest('[data-sleep-disk]');
-      if (!def && !one) return;
+      const def = e.target.closest('[data-sleep-default]'), one = e.target.closest('[data-sleep-disk]'), pool = e.target.closest('[data-sleep-pool]');
+      if (!def && !one && !pool) return;
+      const v = (el) => (el.value === '' ? null : Number(el.value));
       try {
-        await api.post('/api/spindown', def ? { minutes: Number(def.value) } : { disks: { [one.dataset.sleepDisk]: one.value === '' ? null : Number(one.value) } });
+        await api.post('/api/spindown', def ? { minutes: Number(def.value) } : pool ? { pools: { [pool.dataset.sleepPool]: v(pool) } } : { disks: { [one.dataset.sleepDisk]: v(one) } });
         toast(t('Saved.'));
         sleepSection(box);
       } catch (ex) { toast(tr(ex.message), true); }
     };
     box.onclick = async (e) => {
-      const b = e.target.closest('[data-sleep-now]'); if (!b) return;
+      const b = e.target.closest('[data-sleep-now], [data-sleep-pool-now]'); if (!b) return;
       b.disabled = true;
-      try { await api.post('/api/spindown/' + encodeURIComponent(b.dataset.sleepNow) + '/sleep', {}); toast(t('{name} is going to sleep.', { name: b.dataset.sleepNow })); sleepSection(box); }
-      catch (ex) { toast(tr(ex.message), true); b.disabled = false; }
+      try {
+        if (b.dataset.sleepPoolNow) { await api.post('/api/spindown/pools/' + encodeURIComponent(b.dataset.sleepPoolNow) + '/sleep', {}); toast(t('The disks of {name} are going to sleep.', { name: b.dataset.sleepPoolNow })); }
+        else { await api.post('/api/spindown/' + encodeURIComponent(b.dataset.sleepNow) + '/sleep', {}); toast(t('{name} is going to sleep.', { name: b.dataset.sleepNow })); }
+        sleepSection(box);
+      } catch (ex) { toast(tr(ex.message), true); b.disabled = false; }
     };
   }
   async function storagePane(el) {

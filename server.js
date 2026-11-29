@@ -883,6 +883,7 @@ async function handleApi(req, res, url) {
   if (p === '/api/spindown' && method === 'GET') return sendJson(res, 200, await spindown.status());
   if (p === '/api/spindown' && method === 'POST') return sendJson(res, 200, await spindown.save(await readBody(req)));
   if ((m = p.match(/^\/api\/spindown\/(sd[a-z]+)\/sleep$/)) && method === 'POST') return sendJson(res, 200, await spindown.sleepNow(m[1]));
+  if ((m = p.match(/^\/api\/spindown\/pools\/([A-Za-z0-9][\w.:-]{0,63})\/sleep$/)) && method === 'POST') return sendJson(res, 200, await spindown.sleepPool(m[1]));
   if (p === '/api/storage-paths' && method === 'POST') {
     const body = await readBody(req);
     if (body.path) return sendJson(res, 200, await migrate.usePath(body.kind, body.path)); // point to an existing folder, nothing moves
