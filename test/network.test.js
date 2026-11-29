@@ -375,3 +375,15 @@ test('a bridge the settings no longer have, and a card still stuck in it', () =>
   const kb = [{ name: 'enp4s0', master: 'bond0', kind: null }, { name: 'enp5s0', master: 'bond0', kind: null }, { name: 'bond0', master: 'br0', kind: 'bond' }, { name: 'br0', master: null, kind: 'bridge' }];
   assert.deepEqual(nw.strayPlan(bond, kb), { detach: [], remove: [] });
 });
+
+test('busyCards: running apps with their own address keep a card out of a bridge', () => {
+  const nets = [
+    { name: 'lan', driver: 'macvlan', parent: 'enp4s0', containers: [] },
+    { name: 'iot', driver: 'ipvlan', parent: 'enp5s0', containers: [{ name: 'pihole', ip: '10.10.20.2' }] },
+    { name: 'web', driver: 'bridge', parent: null, containers: [{ name: 'emby' }] },
+  ];
+  // Only a shim (no apps) on enp4s0: the change may go on, the shim is moved out of the way.
+  assert.deepEqual(nw.busyCards(['enp4s0'], nets), []);
+  assert.deepEqual(nw.busyCards(['enp5s0'], nets).map((n) => n.name), ['iot']);
+  assert.deepEqual(nw.busyCards([], nets), []);
+});

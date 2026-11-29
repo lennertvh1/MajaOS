@@ -3346,4 +3346,5 @@ window.TB_LANG.es = {
   "A UPS is a battery that keeps the server running during a power cut. MajaOS then shuts the server down safely before the battery runs out.": "Un SAI es una batería que mantiene el servidor en marcha durante un corte de luz. MajaOS apaga entonces el servidor con seguridad antes de que se agote la batería.",
   "What happened on the server: who changed what, and the system's own messages. Useful when something goes wrong.": "Lo que pasó en el servidor: quién cambió qué y los mensajes del propio sistema. Útil cuando algo va mal.",
   "The hardware and software of your server, and the versions of everything MajaOS uses.": "El hardware y el software de tu servidor, y las versiones de todo lo que usa MajaOS.",
+  "These apps use their own address on {cards}: {apps}. While they run, that card can't go into the bridge. Stop them first and try again; afterwards their network moves to the bridge by itself.": "Estas apps usan su propia dirección en {cards}: {apps}. Mientras funcionen, esa tarjeta no puede entrar en el puente. Detenlas primero y vuelve a intentarlo; después su red pasará sola al puente.",
 };

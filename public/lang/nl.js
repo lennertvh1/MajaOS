@@ -3691,4 +3691,5 @@ window.TB_LANG.nl = {
   "A UPS is a battery that keeps the server running during a power cut. MajaOS then shuts the server down safely before the battery runs out.": "Een UPS is een batterij die de server laat draaien tijdens een stroomonderbreking. MajaOS sluit de server dan veilig af voor de batterij leeg is.",
   "What happened on the server: who changed what, and the system's own messages. Useful when something goes wrong.": "Wat er op de server gebeurde: wie wat veranderde, en de eigen berichten van het systeem. Handig als er iets misloopt.",
   "The hardware and software of your server, and the versions of everything MajaOS uses.": "De hardware en software van je server, en de versies van alles wat MajaOS gebruikt.",
+  "These apps use their own address on {cards}: {apps}. While they run, that card can't go into the bridge. Stop them first and try again; afterwards their network moves to the bridge by itself.": "Deze apps gebruiken een eigen adres op {cards}: {apps}. Zolang ze draaien, kan die kaart niet in de bridge. Stop ze eerst en probeer opnieuw; daarna verhuist hun netwerk vanzelf naar de bridge.",
 };

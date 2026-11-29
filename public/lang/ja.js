@@ -3346,4 +3346,5 @@ window.TB_LANG.ja = {
   "A UPS is a battery that keeps the server running during a power cut. MajaOS then shuts the server down safely before the battery runs out.": "UPS は停電中にサーバーを動かし続けるバッテリーです。MajaOS はバッテリーが切れる前にサーバーを安全にシャットダウンします。",
   "What happened on the server: who changed what, and the system's own messages. Useful when something goes wrong.": "サーバーで何が起きたか：誰が何を変更したか、そしてシステム自身のメッセージ。問題が起きたときに役立ちます。",
   "The hardware and software of your server, and the versions of everything MajaOS uses.": "サーバーのハードウェアとソフトウェア、そして MajaOS が使うすべてのバージョン。",
+  "These apps use their own address on {cards}: {apps}. While they run, that card can't go into the bridge. Stop them first and try again; afterwards their network moves to the bridge by itself.": "これらのアプリは {cards} で独自のアドレスを使っています: {apps}。実行中はそのカードをブリッジに入れられません。先に停止してから、もう一度お試しください。その後、ネットワークは自動的にブリッジへ移動します。",
 };

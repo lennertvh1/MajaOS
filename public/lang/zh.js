@@ -3346,4 +3346,5 @@ window.TB_LANG.zh = {
   "A UPS is a battery that keeps the server running during a power cut. MajaOS then shuts the server down safely before the battery runs out.": "UPS 是一块电池，在停电时让服务器继续运行。MajaOS 会在电池耗尽前安全关闭服务器。",
   "What happened on the server: who changed what, and the system's own messages. Useful when something goes wrong.": "服务器上发生了什么：谁改了什么，以及系统自身的消息。出问题时很有用。",
   "The hardware and software of your server, and the versions of everything MajaOS uses.": "服务器的硬件和软件，以及 MajaOS 使用的所有组件的版本。",
+  "These apps use their own address on {cards}: {apps}. While they run, that card can't go into the bridge. Stop them first and try again; afterwards their network moves to the bridge by itself.": "这些应用在 {cards} 上使用自己的地址：{apps}。它们运行期间，该网卡无法加入网桥。请先停止它们再重试；之后它们的网络会自动移到网桥上。",
 };

@@ -3346,4 +3346,5 @@ window.TB_LANG.pl = {
   "A UPS is a battery that keeps the server running during a power cut. MajaOS then shuts the server down safely before the battery runs out.": "UPS to bateria, która podtrzymuje serwer podczas przerwy w zasilaniu. MajaOS bezpiecznie wyłącza wtedy serwer, zanim bateria się wyczerpie.",
   "What happened on the server: who changed what, and the system's own messages. Useful when something goes wrong.": "Co się działo na serwerze: kto co zmienił i komunikaty samego systemu. Przydatne, gdy coś pójdzie nie tak.",
   "The hardware and software of your server, and the versions of everything MajaOS uses.": "Sprzęt i oprogramowanie serwera oraz wersje wszystkiego, czego używa MajaOS.",
+  "These apps use their own address on {cards}: {apps}. While they run, that card can't go into the bridge. Stop them first and try again; afterwards their network moves to the bridge by itself.": "Te aplikacje używają własnego adresu na {cards}: {apps}. Dopóki działają, ta karta nie może wejść do mostka. Najpierw je zatrzymaj i spróbuj ponownie; potem ich sieć sama przejdzie na mostek.",
 };
