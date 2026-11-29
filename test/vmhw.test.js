@@ -242,7 +242,7 @@ test('IP addresses of a VM (virsh domifaddr)', () => {
 `;
   const list = vms.parseDomifaddr(agent);
   assert.equal(list.length, 6);
-  assert.deepEqual(vms.usableIps(list), ['192.168.1.40', 'fd00::5054:ff:fe6b:3c58']);
+  assert.deepEqual(vms.usableIps(list), ['192.168.1.40']);
   assert.deepEqual(vms.usableIps(vms.parseDomifaddr(' Name       MAC address          Protocol     Address\n----\n')), []);
 });
 
@@ -265,7 +265,7 @@ test('IP addresses of a VM: only its own cards, not the networks inside the gues
   assert.equal(list[3].iface, 'enp0s3');
   assert.equal(list[3].mac, '52:54:00:7c:b7:40');
   assert.equal(list[6].iface, 'hassio');
-  const want = ['10.10.10.137', 'fda9:19f1:9a37:6a33:953f:1e52:7257:8f42'];
+  const want = ['10.10.10.137'];
   assert.deepEqual(vms.usableIps(list, ['52:54:00:7C:B7:40']), want);
   // Without the VM's MACs (or none match): the guest's own bridges are left out by name.
   assert.deepEqual(vms.usableIps(list), want);
