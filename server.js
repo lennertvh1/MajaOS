@@ -846,7 +846,7 @@ async function handleApi(req, res, url) {
   // Managing a ZFS pool: check (scrub), stop the check, disconnect (export), delete (destroy), import one from the disks.
   if (p === '/api/pools/importable' && method === 'GET') return sendJson(res, 200, await zpool.importable());
   if (p === '/api/pools/import' && method === 'POST') return sendJson(res, 200, await zpool.importPool((await readBody(req)).id));
-  const zp = p.match(/^\/api\/pools\/([A-Za-z][A-Za-z0-9_.:-]{0,63})(?:\/(scrub|scrub-stop|export|expand))?$/);
+  const zp = p.match(/^\/api\/pools\/([A-Za-z][A-Za-z0-9_.:-]{0,63})(?:\/(scrub|scrub-stop|export|expand|rename))?$/);
   if (zp && zp[1] !== 'options' && zp[1] !== 'importable' && zp[1] !== 'import') {
     const [, name, act] = zp;
     if (act === 'scrub' && method === 'POST') return sendJson(res, 200, await zpool.scrub(name));
@@ -854,6 +854,9 @@ async function handleApi(req, res, url) {
     if (act === 'export' && method === 'POST') return sendJson(res, 200, await zpool.exportPool(name));
     // Add disks to a pool (lib/expand.js): the choices, then the change after the user confirmed with the pool's name.
     if (act === 'expand' && method === 'GET') return sendJson(res, 200, await expand.expandOptions(name));
+    // Rename the pool and its folder (lib/poolrename.js): first what would stop (GET ?to=), then the job.
+    if (act === 'rename' && method === 'GET') return sendJson(res, 200, await zpool.renamePlan(name, url.searchParams.get('to') || ''));
+    if (act === 'rename' && method === 'POST') return sendJson(res, 200, await zpool.startRename(name, await readBody(req)));
     if (act === 'expand' && method === 'POST') return sendJson(res, 200, await expand.expandPool(name, await readBody(req)));
     if (!act && method === 'DELETE') return sendJson(res, 200, await zpool.startDestroy(name, url.searchParams.get('confirm'), { force: url.searchParams.get('force') === '1' }));
   }

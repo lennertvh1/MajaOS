@@ -4826,14 +4826,15 @@
   const elapsed = (secs) => (secs < 60 ? t('{n} s', { n: secs }) : t('{m} min {s} s', { m: Math.floor(secs / 60), s: secs % 60 }));
   function drawPoolProgress(box, p) {
     const cur = (p.steps || []).find((x) => x.state === 'running' || x.state === 'failed');
-    const del = p.kind === 'destroy';
-    const head = p.done ? (p.ok ? t(del ? 'Pool {name} was deleted.' : 'Pool {name} is ready.', { name: p.name }) : t(del ? 'Deleting {name} failed.' : 'Creating {name} failed.', { name: p.name }))
+    const del = p.kind === 'destroy', ren = p.kind === 'rename';
+    const head = p.done ? (p.ok ? (ren ? t('Pool {from} is now called {name}.', { from: p.from, name: p.name }) : t(del ? 'Pool {name} was deleted.' : 'Pool {name} is ready.', { name: p.name }))
+      : (ren ? t('Renaming {name} failed.', { name: p.from }) : t(del ? 'Deleting {name} failed.' : 'Creating {name} failed.', { name: p.name })))
       : cur ? t(cur.label, { name: cur.name }) : t('Starting…');
     const pct = p.percent || 0;
     box.innerHTML = `<div class="pp-head"><b>${esc(head)}</b><span class="muted">${nf0.format(pct)}%</span></div>
       <div class="usage-bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${pct}"><span class="${p.done && !p.ok ? 'bad' : ''}" style="width:${pct}%"></span></div>
       <ol class="pp-steps">${(p.steps || []).map((x) => `<li class="${esc(x.state)}"><span class="pp-dot" aria-hidden="true"></span>${esc(t(x.label, { name: x.name }))}${x.secs >= 5 ? ` <span class="muted small">${esc(elapsed(x.secs))}</span>` : ''}</li>`).join('')}</ol>
-      ${p.done ? '' : `<p class="muted small">${t(del ? 'You can close this window: the pool is deleted anyway.' : 'You can close this window: the pool is created anyway.')}</p>`}`;
+      ${p.done ? '' : `<p class="muted small">${t(ren ? 'You can close this window: the pool is renamed anyway.' : del ? 'You can close this window: the pool is deleted anyway.' : 'You can close this window: the pool is created anyway.')}</p>`}`;
   }
   // Follows the job of /api/pools/progress in box until it is done; returns the last state.
   async function followPoolJob(box, p) {
@@ -5198,6 +5199,7 @@
         <div class="pool-acts">
           ${p.scrub && p.scrub.running ? `<button class="btn sm" type="button" data-zp-act="scrub-stop">${t('Stop check')}</button>` : `<button class="btn sm" type="button" data-zp-act="scrub">${t('Check now')}</button>`}
           <button class="btn sm" type="button" data-zp-act="expand">${t('Add disks')}</button>
+          <button class="btn sm" type="button" data-zp-act="rename">${t('Rename')}</button>
           <button class="btn sm" type="button" data-zp-act="export">${t('Disconnect')}</button>
           ${sleepBtn(p)}<span class="grow"></span><button class="btn sm danger" type="button" data-zp-act="destroy">${t('Delete pool')}</button></div>
         ${diskList(disks)}
@@ -5316,6 +5318,34 @@
       const busy = (text) => { b.disabled = true; b.textContent = text; };
       try {
         if (act === 'expand') { poolExpandWindow(name); return; }
+        if (act === 'rename') {
+          // 1. the new name, 2. what stops for a moment (GET …/rename?to=), 3. the job's steps in the pool's card.
+          const r1 = await ask(t('New name for the pool {name}:', { name }), t('Next'), null, { value: name, label: t('New name'), max: 64 });
+          if (!r1) return;
+          const to = String(r1.value || '').trim();
+          if (!to || to === name) return;
+          busy(t('Checking…'));
+          let pl;
+          try { pl = await api.get(`${url}/rename?to=${encodeURIComponent(to)}`); } finally { b.disabled = false; b.textContent = label; }
+          const lines = [pl.folder ? t('Rename {name} to {to}? Its folder {from} becomes {folder}.', { name, to, from: pl.from, folder: pl.folder }) : t('Rename {name} to {to}?', { name, to })];
+          if (pl.apps.length) lines.push(t('These apps stop for a moment and start again with the new folder: {list}.', { list: pl.apps.join(', ') }));
+          if (pl.vms.length) lines.push(t('These VMs get the new folder: {list}.', { list: pl.vms.join(', ') }));
+          if (pl.samba) lines.push(t('Shared folders on the pool are unavailable for a moment.'));
+          if (pl.stoppedApps.length) lines.push(t('These stopped apps have no compose file on the server and keep pointing to the old folder: {list}.', { list: pl.stoppedApps.join(', ') }));
+          if (!(await ask(lines.join(' '), t('Rename')))) return;
+          busy(t('Renaming…'));
+          const res = await api.post(`${url}/rename`, { to, confirm: name });
+          const card = b.closest('[data-zp]');
+          const box = document.createElement('div');
+          box.className = 'pool-progress'; box.setAttribute('role', 'status'); box.setAttribute('aria-live', 'polite');
+          [...card.children].forEach((x) => { x.hidden = true; });
+          card.append(box);
+          const p = await followPoolJob(box, res.progress);
+          if (!p.done) return;
+          if (!p.ok) { toast(tr(p.error || ''), true); storageWindow({ again: true }); return; }
+          (p.result && p.result.notes || []).forEach((n) => toast(tr(n), true));
+          toast(t('Pool {from} is now called {name}.', { from: name, name: to }));
+        }
         if (act === 'scrub') { await api.post(url + '/scrub'); toast(t('The check of {name} has started.', { name })); }
         if (act === 'scrub-stop') { await api.post(url + '/scrub-stop'); toast(t('The check of {name} was stopped.', { name })); }
         if (act === 'export') {

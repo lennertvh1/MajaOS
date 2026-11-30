@@ -2343,7 +2343,39 @@
     p.diskCount += chosen.length; p.free += more; p.total += more;
     return { name: p.name, mode, disks: chosen.map((d) => d.name) };
   }
+  // Like lib/poolrename.js: the pool and its folder get the new name, and everything that points into it follows.
+  function demoRename(method, p, body) {
+    const to = String(body.to || '').trim(), from = p.mountpoint, folder = '/' + to;
+    if (!/^[A-Za-z][A-Za-z0-9_.:-]{0,63}$/.test(to) || /^(mirror|raidz\d?|draid\d?|spare|log|cache|special|dedup|c\d+)/i.test(to)) throw err('Choose a name that starts with a letter, with letters, digits, - or _ (e.g. tank or fast). Names like mirror or raidz are not allowed.');
+    if (to === p.name) throw err('The pool already has that name.');
+    if (pools.some((x) => x.name === to)) throw err('A pool named ' + to + ' already exists.', 409);
+    if (demoCreating && !demoProgress().done) throw err('Another pool is being created, deleted or renamed. Wait until it is ready.', 409);
+    const inside = (v) => typeof v === 'string' && (v === from || v.startsWith(from + '/'));
+    const moved = (v) => folder + v.slice(from.length);
+    const apps = from === '/fast' ? ['vaultwarden', 'syncthing', 'immich'] : from === '/tank' ? ['jellyfin', 'immich'] : [];
+    const vmNames = vms.filter((v) => from === '/tank').map((v) => v.name);
+    if (method === 'GET') return { name: p.name, to, from, folder, apps, stoppedApps: [], vms: vmNames, samba: shareList.some((x) => inside(x.path)), kopia: false };
+    if (String(body.confirm || '') !== p.name) throw err('Type the current name of the pool to confirm.');
+    const old = p.name;
+    for (const d of datasets) if (d.name === old || d.name.startsWith(old + '/')) { d.name = to + d.name.slice(old.length); if (inside(d.mountpoint)) d.mountpoint = moved(d.mountpoint); }
+    for (const d of disks) if (d.pool === old) d.pool = to;
+    for (const k of Object.keys(sp)) if (inside(sp[k])) sp[k] = moved(sp[k]);
+    for (const sh of shareList) if (inside(sh.path)) sh.path = moved(sh.path);
+    p.name = to; p.mountpoint = folder;
+    const steps = [
+      ...(apps.length ? [{ id: 'stop', label: 'Stopping the apps on the pool', secs: 1.5 }] : []),
+      { id: 'export', label: 'Disconnecting {name}', name: old, secs: 1.5 },
+      { id: 'import', label: 'Connecting it as {name}', name: to, secs: 1.5 },
+      { id: 'refs', label: 'Updating apps, VMs, shared folders and settings', secs: 1 },
+      ...(apps.length ? [{ id: 'start', label: 'Starting everything again', secs: 1.5 }] : []),
+    ];
+    demoCreating = { name: to, from: old, kind: 'rename', steps, result: { name: to, from: old, folder, notes: [] }, at: Date.now(), started: new Date().toISOString() };
+    return { started: true, name: to, progress: demoProgress() };
+  }
   function zpRoute(method, path, body, query) {
+    { const u = new URL(path, 'http://demo.local'), r = u.pathname.match(/^\/api\/pools\/([A-Za-z][A-Za-z0-9_.:-]{0,63})\/rename$/);
+      if (r) { const p = pools.find((x) => x.name === r[1] && x.kind !== 'mixed'); if (!p) throw err('This pool doesn\'t exist (anymore).', 404);
+        return demoRename(method, p, method === 'GET' ? { to: u.searchParams.get('to') || '' } : body || {}); } }
     if (path === '/api/pools/importable') return { pools: exported.map((x) => ({ name: x.pool.name, id: x.id, state: 'ONLINE', status: '' })) };
     if (path === '/api/pools/import') {
       const i = exported.findIndex((x) => x.id === String(body.id));
@@ -2663,7 +2695,7 @@
     const steps = c.steps.map(({ secs, ...x }) => { const state = left >= secs ? 'done' : left > 0 ? 'running' : 'waiting'; left -= secs; return { ...x, state }; });
     const done = steps.every((x) => x.state === 'done');
     const percent = done ? 100 : Math.min(99, Math.round(((Date.now() - c.at) / 1000 / total) * 100));
-    return { name: c.name, kind: c.kind, steps, percent, done, ok: done ? true : null, error: null, result: done ? c.result : null, started: c.started, state: done ? 'done' : 'running' };
+    return { name: c.name, ...(c.from ? { from: c.from } : {}), kind: c.kind, steps, percent, done, ok: done ? true : null, error: null, result: done ? c.result : null, started: c.started, state: done ? 'done' : 'running' };
   }
   function demoCreatePool(b) {
     if (b.kind === 'mixed') return demoCreateMixed(b);
@@ -3427,6 +3459,7 @@
     if (path.startsWith('/api/mixed-pools/')) { const r = mxRoute('GET', path); if (r !== undefined) return r; }
     if (path === '/api/pools/importable') return zpRoute('GET', path);
     if (/^\/api\/pools\/[^/]+\/expand$/.test(path)) return zpRoute('GET', path);
+    if (/^\/api\/pools\/[^/?]+\/rename(\?|$)/.test(path)) return zpRoute('GET', path);
     if (path === '/api/pools/progress') return demoProgress();
     if (path === '/api/storage/disks') return { disks: disks.map((d) => ({ name: d.name, serial: d.serial, model: d.model, size: d.size })) };
     if (path.startsWith('/api/unraid') && !path.startsWith('/api/unraid/')) return unraidJob && !unraidProgress().done ? { found: true, running: true } : unraidSsh ? unraidSshScan() : unraidScan();
