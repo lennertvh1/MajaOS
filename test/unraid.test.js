@@ -236,7 +236,30 @@ test('the wizard knows beforehand which ports of an app are taken here', () => {
     <Config Name="Host Port 2" Target="8443" Default="8443" Mode="tcp" Type="Port" Required="true">8443</Config>
     <Config Name="Host Port 1" Target="8000" Default="8000" Mode="tcp" Type="Port" Required="true">8000</Config></Container>`);
   const taken = [{ port: 8443, type: 'TCP', app: 'unifi-os-server' }];
-  assert.deepEqual(u.portPlan(t, 'binhex-crafty-4', taken), { moved: [{ from: '8443', to: '8444', protocol: 'tcp', app: 'unifi-os-server' }], stuck: [] });
+  const plan = u.portPlan(t, 'binhex-crafty-4', taken);
+  assert.deepEqual(plan.moved.map(({ from, to, protocol, app }) => ({ from, to, protocol, app })), [{ from: '8443', to: '8444', protocol: 'tcp', app: 'unifi-os-server' }]);
+  assert.deepEqual(plan.stuck, []);
+  assert.ok(plan.moved[0].key, 'the wizard needs the field to change it');
+  assert.deepEqual(plan.all.map((f) => f.value), ['8443', '8000']);
   const host = { ...t, network: 'host' };
   assert.deepEqual(u.portPlan(host, 'binhex-crafty-4', taken), { moved: [], stuck: [{ port: '8443', app: 'unifi-os-server' }] });
+});
+
+test('a port the user chose in the wizard is used when it is free, and refused when it is taken', () => {
+  const { movePorts } = require('../lib/appstore');
+  const field = (key, value, mode = 'tcp') => ({ key, name: key, type: 'Port', target: value, value, mode });
+  const taken = [{ port: 8443, type: 'TCP', app: 'unifi-os-server' }, { port: 8444, type: 'TCP', app: 'unifi-os-server' }, { port: 9443, type: 'TCP', app: 'portainer' }];
+  // Chosen: 8450 instead of 8445. The other taken port still moves by itself, around the chosen one.
+  const r = movePorts([field('web', '8443'), field('api', '8444')], taken, { web: '8450' });
+  assert.deepEqual(r.clash, []);
+  assert.deepEqual(r.moved.map((m) => [m.key, m.from, m.to, !!m.chosen]), [['web', '8443', '8450', true], ['api', '8444', '8445', false]]);
+  assert.equal(r.fields[0].value, '8450');
+  assert.equal(r.fields[0].chosen, undefined, 'no marker ends up in the compose file');
+  const r2 = movePorts([field('web', '8443'), field('api', '8000')], taken, { api: '8445', web: '8445' });
+  assert.equal(r2.moved.find((m) => m.key === 'web').to, '8445');
+  assert.deepEqual(r2.clash.map((c) => [c.key, c.app]), [['api', 'this app']], 'two fields can\'t get the same port');
+  assert.deepEqual(movePorts([field('web', '8443')], taken, { web: '9443' }).clash.map((c) => c.app), ['portainer']);
+  assert.deepEqual(movePorts([field('web', '8443')], taken, { web: '70000' }).clash.map((c) => c.app), [null]);
+  assert.deepEqual(movePorts([field('mc', '25565-25566')], [], { mc: '25570' }).clash.map((c) => c.port), ['25570'], 'a range keeps its length');
+  assert.deepEqual(u.chosenPorts({ ports: { web: ' 8450 ', bad: '80; rm', x: '1-2' } }), { web: '8450', x: '1-2' });
 });

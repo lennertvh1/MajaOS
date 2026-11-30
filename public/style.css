@@ -1994,6 +1994,14 @@ body.role-user #desk, body.role-user .topnav [data-open]:not([data-open="files"]
 .ur-wz .pp-steps li > .temp-bad { flex-basis: 100%; padding-left: 26px; }
 .ur-unraid p { margin: 0; }
 .ur-port { display: block; margin-top: 2px; }
+/* A taken port of an app: the free port MajaOS found, in a field the user can change. Under the app, at the width of the row. */
+.ur-ports { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; padding-left: 74px; }
+.ur-ports .ur-port, .ur-ports .ur-port-err { flex-basis: 100%; margin: 0; }
+.ur-port-edit { display: inline-flex; align-items: center; gap: 8px; color: var(--muted); }
+.ur-port-edit .field { width: 110px; }
+.ur-port-edit .field.bad { border-color: var(--bad); }
+.ur-port-err:empty { display: none; }
+@media (max-width: 640px) { .ur-ports { padding-left: 0; } }
 [data-ur-poolbox][hidden], [data-ur-nopool][hidden] { display: none; }
 /* Replacing a disk of a pool with mixed disks: a button on the disk, the form inside the pool card. */
 .disk-main [data-mx-replace] { margin-top: 6px; }

@@ -2480,8 +2480,12 @@
   }
 
   /* ---- moving from Unraid (lib/unraid.js): a stick and three disks of an old server, the steps run on the clock */
+  // The ports in use on this server, like lib/unraid.js takenPorts: the apps, MajaOS itself and other programs.
+  const unraidTaken = () => [{ port: 80, type: 'TCP', app: 'MajaOS' }, { port: 443, type: 'TCP', app: 'MajaOS' },
+    { port: 8443, type: 'TCP', app: 'unifi-os-server' }, { port: 8444, type: 'TCP', app: 'unifi-os-server' },
+    ...apps.flatMap((a) => (a.ports || []).map((p) => ({ port: p.public, type: p.type, app: a.name })))];
   const unraidScan = () => ({
-    found: true, name: 'Tower', version: '6.12.13', flash: 'sdk', warnings: [],
+    found: true, name: 'Tower', version: '6.12.13', flash: 'sdk', warnings: [], taken: unraidTaken(),
     disks: [
       { name: 'sde', size: 4e12, model: 'ST4000VN006 IronWolf', serial: 'DEMOSDE', rotational: true, transport: 'sata', part: 'sde1', fs: 'xfs', uuid: 'demo-sde', role: 'data', used: 2.6e12, folders: ['media', 'photos', 'domains'] },
       { name: 'sdg', size: 3e12, model: 'WDC WD30EFRX', serial: 'DEMOSDG', rotational: true, transport: 'sata', part: 'sdg1', fs: 'xfs', uuid: 'demo-sdg', role: 'data', used: 1.1e12, folders: ['media', 'documents'] },
@@ -2500,7 +2504,8 @@
       { file: 'my-sonarr.xml', name: 'sonarr', slug: 'sonarr', image: 'lscr.io/linuxserver/sonarr', icon: ICON('sonarr'), network: 'bridge', ip: null, installed: true, folders: [], shares: ['media'], dataSize: 3.1e8 },
       { file: 'my-homarr.xml', name: 'homarr', slug: 'homarr', image: 'ghcr.io/ajnart/homarr', icon: ICON('homarr'), network: 'bridge', ip: null, installed: true, folders: [], shares: [], dataSize: 2.4e7,
         // Like lib/unraid.js portPlan: a port that is taken here moves to a free one.
-        ports: { moved: [{ from: '8443', to: '8445', protocol: 'tcp', app: 'unifi-os-server' }], stuck: [] } },
+        ports: { moved: [{ key: 'WEBUI_PORT', name: 'WebUI', from: '8443', to: '8445', protocol: 'tcp', app: 'unifi-os-server' }], stuck: [],
+          all: [{ key: 'WEBUI_PORT', name: 'WebUI', value: '8443', mode: 'tcp' }] } },
       { file: 'my-radarr.xml', name: 'radarr', slug: 'radarr', image: 'lscr.io/linuxserver/radarr', icon: ICON('radarr'), network: 'bridge', ip: null, installed: true, folders: [], shares: ['media'], dataSize: 2.2e8 },
       { file: 'my-prowlarr.xml', name: 'prowlarr', slug: 'prowlarr', image: 'lscr.io/linuxserver/prowlarr', icon: ICON('prowlarr'), network: 'bridge', ip: null, installed: true, folders: [], shares: [], dataSize: 6.1e7 },
       { file: 'my-qbittorrent.xml', name: 'qbittorrent', slug: 'qbittorrent', image: 'lscr.io/linuxserver/qbittorrent', icon: ICON('qbittorrent'), network: 'bridge', ip: null, installed: true, folders: [], shares: ['media'], dataSize: 1.4e7 },
@@ -2531,7 +2536,17 @@
     return unraidSshScan();
   }
   let unraidJob = null;
+  // A port the user typed in the wizard: free here (like lib/unraid.js), else the move doesn't start.
+  const unraidPorts = (b) => (b.apps || []).forEach((a) => {
+    const x = unraidScan().apps.find((y) => y.file === a.file);
+    Object.entries(a.ports || {}).forEach(([key, v]) => {
+      const n = Number(v), hit = unraidTaken().find((p) => p.port === n);
+      if (!/^\d{1,5}$/.test(String(v)) || n < 1 || n > 65535) throw err(`${x.name}: ${v} isn't a valid port. Use a number from 1 to 65535 (a range keeps its length).`, 409);
+      if (hit) throw err(`${x.name}: port ${v} is already used by ${hit.app} here. Choose another port.`, 409);
+    });
+  });
   function unraidMigrate(b) {
+    unraidPorts(b);
     if (unraidJob && !unraidProgress().done) throw err('A move from Unraid is already running.', 409);
     const scan = unraidScan();
     const steps = [];
@@ -2552,7 +2567,7 @@
     const onUnraid = (running, name) => (ssh ? { stopped: running ? true : null, autostart: name === 'qbittorrent' ? 'failed' : 'off' } : null);
     (b.apps || []).forEach((a) => { const x = scan.apps.find((y) => y.file === a.file); const live = ssh && ssh.apps.find((y) => y.file === a.file);
       if (x) steps.push({ id: 'app:' + a.file, label: 'App {name}', name: x.name, secs: a.data ? 4 : 2, app: x, unraid: onUnraid(live && live.state === 'running', x.name),
-        ...(x.ports && x.ports.moved.length ? { ports: x.ports.moved } : {}) }); });
+        ...(x.ports && x.ports.moved.length ? { ports: x.ports.moved.map((m) => (a.ports && a.ports[m.key] ? { ...m, to: a.ports[m.key], chosen: true } : m)) } : {}) }); });
     (b.vms || []).forEach((n) => { const v = ssh && ssh.vms.find((y) => y.name === n);
       steps.push({ id: 'vm:' + n, label: 'VM {name}', name: n, secs: 4, unraid: onUnraid(!!(v && v.state && !/shut off/i.test(v.state)), n) }); });
     if (!steps.length) throw err('Choose what you want to take over.');

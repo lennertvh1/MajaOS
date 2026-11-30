@@ -4300,16 +4300,19 @@
     // What happens on Unraid to an app or VM that comes along (over the network).
     const onUnraid = (running, vm) => [running ? t(vm ? 'is shut down on Unraid' : 'stops on Unraid') : null, t('autostart goes off on Unraid')].filter(Boolean).join(' · ');
     // Ports of an app that are taken on this server: where they go instead, or (host network) that they can't move.
-    const portNotes = (p) => !p ? '' : [
-      ...(p.moved || []).map((m) => `<span class="small temp-warn ur-port">${esc(t('Port {from} is already used by {app} here: the app gets {to} instead.', { from: m.from, to: m.to, app: tr(m.app) }))}</span>`),
+    // A moved port has a field: the free port MajaOS found, which the user can change.
+    const portNotes = (p, i) => !p ? '' : [
+      ...(p.moved || []).map((m) => `<span class="small temp-warn ur-port">${esc(t('Port {from} is already used by {app} here.', { from: m.from, app: tr(m.app) }))}</span>
+        <label class="ur-port-edit small"><span>${esc(t('Port for this app instead of {from}', { from: m.from }))}</span><input class="field sm" data-ur-port="${i}" data-key="${esc(m.key)}" data-suggest="${esc(m.to)}" value="${esc(m.to)}" inputmode="numeric" autocomplete="off" spellcheck="false" aria-label="${esc(t('New port for {name}', { name: m.name || m.from }))}"></label>
+        <span class="small temp-bad ur-port-err" data-ur-port-err="${i}:${esc(m.key)}"></span>`),
       ...(p.stuck || []).map((m) => `<span class="small temp-bad ur-port">${esc(t('Port {port} is already used by {app} here. On the host network the app can\'t use another port: it won\'t start until {app} stops.', { port: m.port, app: tr(m.app) }))}</span>`),
     ].join('');
     const appRow = (a, i) => `<li data-ur-find="${esc((a.name + ' ' + a.image).toLowerCase())}"><label class="check ur-item"><input type="checkbox" data-ur-app="${i}"${a.installed ? ' checked' : ''}>
         <span class="ur-icon">${a.icon ? `<img src="${esc(a.icon)}" alt="" loading="lazy">` : ''}</span>
-        <span class="ur-text"><b>${esc(a.name)}</b>${net && a.installed ? ` <span class="pill${a.state === 'running' ? ' ok' : ''}">${esc(a.state === 'running' ? t('Running') : t('Stopped'))}</span>` : ''}<br><span class="muted small">${esc(a.image)}${net && a.installed ? ' · ' + esc(onUnraid(a.state === 'running')) : ''}</span>${portNotes(a.ports)}</span></label>
+        <span class="ur-text"><b>${esc(a.name)}</b>${net && a.installed ? ` <span class="pill${a.state === 'running' ? ' ok' : ''}">${esc(a.state === 'running' ? t('Running') : t('Stopped'))}</span>` : ''}<br><span class="muted small">${esc(a.image)}${net && a.installed ? ' · ' + esc(onUnraid(a.state === 'running')) : ''}</span></span></label>
       <div class="row-side"><select class="field sm" data-ur-appdata="${i}" aria-label="${esc(t('App data of {name}', { name: a.name }))}">
         <option value="1">${esc(a.dataSize != null ? t('With app data ({size})', { size: bytes(a.dataSize) }) : t('With app data'))}</option>
-        <option value="0">${t('Without app data')}</option></select></div></li>`;
+        <option value="0">${t('Without app data')}</option></select></div>${portNotes(a.ports, i) ? `<div class="ur-ports">${portNotes(a.ports, i)}</div>` : ''}</li>`;
     const vmRow = (v, i) => {
       const size = v.disks.reduce((n, d) => n + (d.size || 0), 0);
       const notes = [v.vcpus ? t('{n} vCPUs', { n: v.vcpus }) : null, v.memory ? bytes(v.memory) + ' RAM' : null, size ? t('disk {size}', { size: bytes(size) }) : null,
@@ -4415,14 +4418,59 @@
         shares: usePool() || net ? $$('[data-ur-share]:checked', body).map((c) => r.shares[c.dataset.urShare].name) : [],
         target: net && $('[data-ur-target]', body) ? $('[data-ur-target]', body).value : null,
         users: $$('[data-ur-user]:checked', body).map((c) => ({ name: r.users[c.dataset.urUser], password: $(`[data-ur-pw="${c.dataset.urUser}"]`, body).value })),
-        apps: $$('[data-ur-app]:checked', body).map((c) => ({ file: r.apps[c.dataset.urApp].file, data: $(`[data-ur-appdata="${c.dataset.urApp}"]`, body).value === '1' })),
+        apps: $$('[data-ur-app]:checked', body).map((c) => {
+          // Only the ports the user changed: the others MajaOS picks again when the app is installed.
+          const ports = Object.fromEntries($$(`[data-ur-port="${c.dataset.urApp}"]`, body).filter((x) => x.value.trim() !== x.dataset.suggest).map((x) => [x.dataset.key, x.value.trim()]));
+          return { file: r.apps[c.dataset.urApp].file, data: $(`[data-ur-appdata="${c.dataset.urApp}"]`, body).value === '1', ...(Object.keys(ports).length ? { ports } : {}) };
+        }),
         folders: Object.fromEntries($$('[data-ur-folder]', body).map((x) => [x.dataset.urFolder, x.value.trim()]).filter(([, v]) => v)),
         vms: $$('[data-ur-vm]:checked', body).map((c) => r.vms[c.dataset.urVm].name),
       };
     };
+    // A port typed for a ticked app: a number (a range keeps its length), not used here, not by another app of this move.
+    const portIssue = (inp) => {
+      const a = r.apps[inp.dataset.urPort], key = inp.dataset.key;
+      const all = (a.ports && a.ports.all) || [], f = all.find((x) => x.key === key) || { value: inp.dataset.suggest, mode: 'tcp' };
+      const parse = (v) => { const m = String(v).trim().match(/^(\d{1,5})(?:-(\d{1,5}))?$/); return m ? [Number(m[1]), Number(m[2] || m[1])] : null; };
+      const want = parse(inp.value), was = parse(f.value);
+      if (!want || want[0] < 1 || want[1] > 65535 || want[1] < want[0]) return t('Use a port number from 1 to 65535.');
+      if (was && want[1] - want[0] !== was[1] - was[0]) return t('This is a range of {n} ports: keep the same length, like {example}.', { n: was[1] - was[0] + 1, example: `${want[0]}-${want[0] + was[1] - was[0]}` });
+      const protos = [/^udp$/i.test(f.mode) ? null : 'TCP', /udp/i.test(f.mode) ? 'UDP' : null].filter(Boolean);
+      const hits = (from, to, ps, list) => list.find((x) => x.from <= to && x.to >= from && x.protos.some((p) => ps.includes(p)));
+      const taken = (r.taken || []).map((x) => ({ from: Number(x.port), to: Number(x.port), protos: [x.type], app: x.app }));
+      const hit = hits(want[0], want[1], protos, taken);
+      if (hit) return t('Port {port} is already used by {app} here. Choose another port.', { port: inp.value.trim(), app: tr(hit.app) });
+      // The other ports of this move: the ticked apps' ports as they will be.
+      const others = [];
+      $$('[data-ur-app]:checked', body).forEach((c) => {
+        const x = r.apps[c.dataset.urApp];
+        ((x.ports && x.ports.all) || []).forEach((g) => {
+          if (c.dataset.urApp === inp.dataset.urPort && g.key === key) return;
+          const field = $(`[data-ur-port="${c.dataset.urApp}"][data-key="${CSS.escape(g.key)}"]`, body);
+          const moved = ((x.ports && x.ports.moved) || []).find((m) => m.key === g.key);
+          const v = parse(field ? field.value : moved ? moved.to : g.value);
+          if (v) others.push({ from: v[0], to: v[1], protos: [/^udp$/i.test(g.mode) ? null : 'TCP', /udp/i.test(g.mode) ? 'UDP' : null].filter(Boolean), app: x.name });
+        });
+      });
+      const twice = hits(want[0], want[1], protos, others);
+      return twice ? t('Port {port} is already used by {app} here. Choose another port.', { port: inp.value.trim(), app: twice.app }) : null;
+    };
+    const drawPorts = () => {
+      let first = null;
+      $$('[data-ur-port]', body).forEach((inp) => {
+        const on = $(`[data-ur-app="${inp.dataset.urPort}"]`, body).checked;
+        const why = on ? portIssue(inp) : null;
+        const out = $(`[data-ur-port-err="${inp.dataset.urPort}:${CSS.escape(inp.dataset.key)}"]`, body);
+        if (out) out.textContent = why || '';
+        inp.classList.toggle('bad', !!why);
+        if (why && !first) first = `${r.apps[inp.dataset.urPort].name}: ${why}`;
+      });
+      return first;
+    };
     // Why the page can't go on (null: it can). The overview is the last check: at least one thing.
     const problem = (id) => {
       const p = payloadOf();
+      if (id === 'apps') { const why = drawPorts(); if (why) return why; }
       if (id === 'disks' && p.pool && !p.pool.data.length) return t('Choose at least one data disk.');
       if (id === 'users') {
         const bad = p.users.find((u) => u.password.length < 8);
@@ -4466,9 +4514,10 @@
       const old = $('.ur-old', body); if (old && q && $$('[data-ur-find]', old).some((li) => !li.hidden)) old.open = true;
       drawCounts();
     });
+    body.addEventListener('input', (e) => { if (e.target.closest('[data-ur-port]')) drawPorts(); });
     body.addEventListener('change', (e) => {
       if (e.target.closest('[data-ur-review]')) return;
-      drawFolders(); drawCounts();
+      drawFolders(); drawCounts(); drawPorts();
       $('[data-ur-picked]', body).textContent = pickedText(pages[W.page][0]);
     });
     $('[data-ur-prev]', body).addEventListener('click', () => {
@@ -4507,7 +4556,7 @@
       ]));
       if (payload.apps.length) steps.push(li(t('Apps ({n})', { n: payload.apps.length }), payload.apps.map((a) => {
         const x = appOf(a);
-        const moved = ((x.ports && x.ports.moved) || []).map((m) => t('port {from} → {to}', { from: m.from, to: m.to }));
+        const moved = ((x.ports && x.ports.moved) || []).map((m) => t('port {from} → {to}', { from: m.from, to: (a.ports && a.ports[m.key]) || m.to }));
         const stuck = ((x.ports && x.ports.stuck) || []).length;
         return esc([x.name, a.data ? (x.dataSize != null ? t('with app data ({size})', { size: bytes(x.dataSize) }) : t('with app data')) : t('without app data'),
           net && x.installed ? onUnraid(x.state === 'running') : null, ...moved].filter(Boolean).join(' · ')) + (stuck ? ' ' + warn(t('a port is taken: it won\'t start')) : '');
@@ -4557,7 +4606,7 @@
   // A port that was taken here, and the one the app got instead.
   function portChips(x) {
     const list = x.ports || [];
-    return list.length ? `<span class="ur-chips">${list.map((m) => `<span class="pill warn" title="${esc(t('Port {from} is already used by {app} here: the app gets {to} instead.', { from: m.from, to: m.to, app: tr(m.app) }))}">${esc(t('Port {from} → {to}', { from: m.from, to: m.to }))}</span>`).join('')}</span>` : '';
+    return list.length ? `<span class="ur-chips">${list.map((m) => `<span class="pill warn" title="${esc(m.chosen ? t('Port {from} became {to}, as you chose.', { from: m.from, to: m.to }) : t('Port {from} is already used by {app} here: the app gets {to} instead.', { from: m.from, to: m.to, app: tr(m.app) }))}">${esc(t('Port {from} → {to}', { from: m.from, to: m.to }))}</span>`).join('')}</span>` : '';
   }
   // The job: each step with its state, failures with their reason, the log behind Details (it stays open or closed as
   // the user left it while the steps update). own: opened from the header pill, so Close instead of Back.
