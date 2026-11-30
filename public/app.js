@@ -4299,9 +4299,14 @@
     const poolDisks = r.disks.filter((d) => ['data', 'parity'].includes(d.role) || (d.role === 'other' && !d.fs));
     // What happens on Unraid to an app or VM that comes along (over the network).
     const onUnraid = (running, vm) => [running ? t(vm ? 'is shut down on Unraid' : 'stops on Unraid') : null, t('autostart goes off on Unraid')].filter(Boolean).join(' · ');
+    // Ports of an app that are taken on this server: where they go instead, or (host network) that they can't move.
+    const portNotes = (p) => !p ? '' : [
+      ...(p.moved || []).map((m) => `<span class="small temp-warn ur-port">${esc(t('Port {from} is already used by {app} here: the app gets {to} instead.', { from: m.from, to: m.to, app: tr(m.app) }))}</span>`),
+      ...(p.stuck || []).map((m) => `<span class="small temp-bad ur-port">${esc(t('Port {port} is already used by {app} here. On the host network the app can\'t use another port: it won\'t start until {app} stops.', { port: m.port, app: tr(m.app) }))}</span>`),
+    ].join('');
     const appRow = (a, i) => `<li data-ur-find="${esc((a.name + ' ' + a.image).toLowerCase())}"><label class="check ur-item"><input type="checkbox" data-ur-app="${i}"${a.installed ? ' checked' : ''}>
         <span class="ur-icon">${a.icon ? `<img src="${esc(a.icon)}" alt="" loading="lazy">` : ''}</span>
-        <span class="ur-text"><b>${esc(a.name)}</b>${net && a.installed ? ` <span class="pill${a.state === 'running' ? ' ok' : ''}">${esc(a.state === 'running' ? t('Running') : t('Stopped'))}</span>` : ''}<br><span class="muted small">${esc(a.image)}${net && a.installed ? ' · ' + esc(onUnraid(a.state === 'running')) : ''}</span></span></label>
+        <span class="ur-text"><b>${esc(a.name)}</b>${net && a.installed ? ` <span class="pill${a.state === 'running' ? ' ok' : ''}">${esc(a.state === 'running' ? t('Running') : t('Stopped'))}</span>` : ''}<br><span class="muted small">${esc(a.image)}${net && a.installed ? ' · ' + esc(onUnraid(a.state === 'running')) : ''}</span>${portNotes(a.ports)}</span></label>
       <div class="row-side"><select class="field sm" data-ur-appdata="${i}" aria-label="${esc(t('App data of {name}', { name: a.name }))}">
         <option value="1">${esc(a.dataSize != null ? t('With app data ({size})', { size: bytes(a.dataSize) }) : t('With app data'))}</option>
         <option value="0">${t('Without app data')}</option></select></div></li>`;
@@ -4502,8 +4507,10 @@
       ]));
       if (payload.apps.length) steps.push(li(t('Apps ({n})', { n: payload.apps.length }), payload.apps.map((a) => {
         const x = appOf(a);
+        const moved = ((x.ports && x.ports.moved) || []).map((m) => t('port {from} → {to}', { from: m.from, to: m.to }));
+        const stuck = ((x.ports && x.ports.stuck) || []).length;
         return esc([x.name, a.data ? (x.dataSize != null ? t('with app data ({size})', { size: bytes(x.dataSize) }) : t('with app data')) : t('without app data'),
-          net && x.installed ? onUnraid(x.state === 'running') : null].filter(Boolean).join(' · '));
+          net && x.installed ? onUnraid(x.state === 'running') : null, ...moved].filter(Boolean).join(' · ')) + (stuck ? ' ' + warn(t('a port is taken: it won\'t start')) : '');
       }).concat(Object.keys(payload.folders).length ? [esc(t('Folders: {list}', { list: Object.entries(payload.folders).map(([k, v]) => `/mnt/user/${k} → ${v}`).join(', ') }))] : [])));
       if (payload.vms.length) steps.push(li(t('VMs ({n})', { n: payload.vms.length }), payload.vms.map((n) => {
         const v = vmOf(n);
@@ -4547,6 +4554,11 @@
     if (u.autostart === 'failed') out.push(['warn', t('Autostart still on on Unraid')]);
     return out.length ? `<span class="ur-chips">${out.map(([cls, text]) => `<span class="pill ${cls}">${esc(text)}</span>`).join('')}</span>` : '';
   }
+  // A port that was taken here, and the one the app got instead.
+  function portChips(x) {
+    const list = x.ports || [];
+    return list.length ? `<span class="ur-chips">${list.map((m) => `<span class="pill warn" title="${esc(t('Port {from} is already used by {app} here: the app gets {to} instead.', { from: m.from, to: m.to, app: tr(m.app) }))}">${esc(t('Port {from} → {to}', { from: m.from, to: m.to }))}</span>`).join('')}</span>` : '';
+  }
   // The job: each step with its state, failures with their reason, the log behind Details (it stays open or closed as
   // the user left it while the steps update). own: opened from the header pill, so Close instead of Back.
   async function unraidProgress(body, { own = false, labels = null } = {}) {
@@ -4588,7 +4600,7 @@
         <div class="usage-bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${pct}"><span class="${p.done && !p.ok ? 'bad' : ''}" style="width:${pct}%"></span></div>
         <ol class="pp-steps">${steps.map((x) => `<li class="${esc(x.state)}"><span class="pp-dot" aria-hidden="true"></span>${esc(t(x.label, { name: x.name }))}
           ${x.state === 'running' && x.percent ? ` <span class="muted small">${nf0.format(x.percent)}%</span>` : ''}${x.secs >= 5 ? ` <span class="muted small">${esc(elapsed(x.secs))}</span>` : ''}
-          ${unraidNotes(x)}${x.error ? `<br><span class="small temp-bad">${esc(tr(x.error))}</span>` : ''}</li>`).join('')}</ol>
+          ${portChips(x)}${unraidNotes(x)}${x.error ? `<br><span class="small temp-bad">${esc(tr(x.error))}</span>` : ''}</li>`).join('')}</ol>
         ${(p.lines || []).length ? `<details class="job-log"${open ? ' open' : ''}><summary>${t('Details')}</summary><pre>${esc(p.lines.map((l) => tr(l)).join('\n'))}</pre></details>` : ''}
         ${p.done ? '' : `<p class="muted small">${t('You can close this window. The migration goes on, and the pill at the top shows how far it is.')}</p>`}`;
       const npre = $('details.job-log pre', box);

@@ -2498,7 +2498,9 @@
     apps: [
       { file: 'my-plex.xml', name: 'Plex-Media-Server', slug: 'plex-media-server', image: 'plexinc/pms-docker', icon: ICON('plex'), network: 'host', ip: null, installed: true, folders: [], shares: ['media'], dataSize: 4.2e9 },
       { file: 'my-sonarr.xml', name: 'sonarr', slug: 'sonarr', image: 'lscr.io/linuxserver/sonarr', icon: ICON('sonarr'), network: 'bridge', ip: null, installed: true, folders: [], shares: ['media'], dataSize: 3.1e8 },
-      { file: 'my-homarr.xml', name: 'homarr', slug: 'homarr', image: 'ghcr.io/ajnart/homarr', icon: ICON('homarr'), network: 'bridge', ip: null, installed: true, folders: [], shares: [], dataSize: 2.4e7 },
+      { file: 'my-homarr.xml', name: 'homarr', slug: 'homarr', image: 'ghcr.io/ajnart/homarr', icon: ICON('homarr'), network: 'bridge', ip: null, installed: true, folders: [], shares: [], dataSize: 2.4e7,
+        // Like lib/unraid.js portPlan: a port that is taken here moves to a free one.
+        ports: { moved: [{ from: '8443', to: '8445', protocol: 'tcp', app: 'unifi-os-server' }], stuck: [] } },
       { file: 'my-radarr.xml', name: 'radarr', slug: 'radarr', image: 'lscr.io/linuxserver/radarr', icon: ICON('radarr'), network: 'bridge', ip: null, installed: true, folders: [], shares: ['media'], dataSize: 2.2e8 },
       { file: 'my-prowlarr.xml', name: 'prowlarr', slug: 'prowlarr', image: 'lscr.io/linuxserver/prowlarr', icon: ICON('prowlarr'), network: 'bridge', ip: null, installed: true, folders: [], shares: [], dataSize: 6.1e7 },
       { file: 'my-qbittorrent.xml', name: 'qbittorrent', slug: 'qbittorrent', image: 'lscr.io/linuxserver/qbittorrent', icon: ICON('qbittorrent'), network: 'bridge', ip: null, installed: true, folders: [], shares: ['media'], dataSize: 1.4e7 },
@@ -2549,7 +2551,8 @@
     const ssh = unraidSsh ? unraidSshScan() : null;
     const onUnraid = (running, name) => (ssh ? { stopped: running ? true : null, autostart: name === 'qbittorrent' ? 'failed' : 'off' } : null);
     (b.apps || []).forEach((a) => { const x = scan.apps.find((y) => y.file === a.file); const live = ssh && ssh.apps.find((y) => y.file === a.file);
-      if (x) steps.push({ id: 'app:' + a.file, label: 'App {name}', name: x.name, secs: a.data ? 4 : 2, app: x, unraid: onUnraid(live && live.state === 'running', x.name) }); });
+      if (x) steps.push({ id: 'app:' + a.file, label: 'App {name}', name: x.name, secs: a.data ? 4 : 2, app: x, unraid: onUnraid(live && live.state === 'running', x.name),
+        ...(x.ports && x.ports.moved.length ? { ports: x.ports.moved } : {}) }); });
     (b.vms || []).forEach((n) => { const v = ssh && ssh.vms.find((y) => y.name === n);
       steps.push({ id: 'vm:' + n, label: 'VM {name}', name: n, secs: 4, unraid: onUnraid(!!(v && v.state && !/shut off/i.test(v.state)), n) }); });
     if (!steps.length) throw err('Choose what you want to take over.');

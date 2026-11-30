@@ -1993,6 +1993,7 @@ body.role-user #desk, body.role-user .topnav [data-open]:not([data-open="files"]
 .ur-wz .pp-steps li { flex-wrap: wrap; row-gap: 4px; }
 .ur-wz .pp-steps li > .temp-bad { flex-basis: 100%; padding-left: 26px; }
 .ur-unraid p { margin: 0; }
+.ur-port { display: block; margin-top: 2px; }
 [data-ur-poolbox][hidden], [data-ur-nopool][hidden] { display: none; }
 /* Replacing a disk of a pool with mixed disks: a button on the disk, the form inside the pool card. */
 .disk-main [data-mx-replace] { margin-top: 6px; }

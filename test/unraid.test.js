@@ -195,3 +195,48 @@ test('a taken-over app no longer starts on Unraid: its line leaves unraid-autost
   assert.equal(fs.readFileSync(path.join(dir, 'docker.args'), 'utf8').trim(), 'update --restart=no plex');
   fs.rmSync(dir, { recursive: true });
 });
+
+test('a port that is taken here moves to a free one; a range moves as a whole', () => {
+  const { movePorts } = require('../lib/appstore');
+  const field = (key, value, mode = 'tcp') => ({ key, name: key, type: 'Port', target: value, value, mode });
+  const taken = [{ port: 8443, type: 'TCP', app: 'unifi-os-server' }, { port: 8444, type: 'TCP', app: 'unifi-os-server' },
+    { port: 19140, type: 'UDP', app: 'another program on this server' }];
+  const r = movePorts([field('web', '8443'), field('api', '8000'), field('bedrock', '19132-19232', 'udp'), { key: 'TZ', type: 'Variable', value: 'x' }], taken);
+  assert.deepEqual(r.moved.map((m) => [m.from, m.to, m.protocol, m.app]), [
+    ['8443', '8445', 'tcp', 'unifi-os-server'],
+    ['19132-19232', '19141-19241', 'udp', 'another program on this server'],
+  ]);
+  assert.equal(r.fields[0].value, '8445');
+  assert.equal(r.fields[0].target, '8443', 'the app keeps its own port inside the container');
+  assert.equal(r.fields[1].value, '8000');
+  // A field for TCP and UDP checks both, and two fields of the same app don't get the same port.
+  const both = movePorts([field('a', '9000', 'tcp,udp'), field('b', '9001')], [{ port: 9000, type: 'UDP', app: 'x' }]);
+  assert.deepEqual(both.moved.map((m) => [m.from, m.to]), [['9000', '9001'], ['9001', '9002']]);
+});
+
+test('the ports programs listen on come from /proc/net; Docker\'s reason replaces "exit code 1"', async () => {
+  const { listeningPorts, composeFailure } = require('../lib/appstore');
+  const files = {
+    '/proc/net/tcp': '  sl  local_address rem_address   st\n   0: 00000000:20FB 00000000:0000 0A 0\n   1: 0100007F:1F90 0A00010A:C350 01 0\n',
+    '/proc/net/tcp6': '  sl  local_address rem_address   st\n   0: 00000000000000000000000000000000:0016 00000000000000000000000000000000:0000 0A 0\n',
+    '/proc/net/udp': '  sl  local_address rem_address   st\n   0: 00000000:14E9 00000000:0000 07 0\n',
+    '/proc/net/udp6': '',
+  };
+  const ports = listeningPorts((f) => files[f] || '');
+  assert.deepEqual(ports.map((p) => p.port + '/' + p.type), ['8443/TCP', '22/TCP', '5353/UDP']);
+  const lines = ['Container binhex-crafty-4  Creating', 'Container binhex-crafty-4  Starting',
+    'Error response from daemon: failed to set up container networking: driver failed programming external connectivity on endpoint binhex-crafty-4 (abc): Bind for 0.0.0.0:8443 failed: port is already allocated'];
+  assert.equal(await composeFailure(lines, 'x', [{ port: 8443, type: 'TCP', app: 'unifi-os-server' }]), 'Port 8443 is already used by unifi-os-server. Choose another port.');
+  assert.equal(await composeFailure(['pulling', 'Error response from daemon: manifest unknown'], 'fallback', []), 'manifest unknown');
+  assert.equal(await composeFailure(['all fine'], 'docker compose up -d stopped with exit code 1.', []), 'docker compose up -d stopped with exit code 1.');
+});
+
+test('the wizard knows beforehand which ports of an app are taken here', () => {
+  const t = u.parseTemplate(`<?xml version="1.0"?><Container version="2"><Name>binhex-crafty-4</Name><Repository>binhex/arch-crafty-4</Repository><Network>bridge</Network>
+    <Config Name="Host Port 2" Target="8443" Default="8443" Mode="tcp" Type="Port" Required="true">8443</Config>
+    <Config Name="Host Port 1" Target="8000" Default="8000" Mode="tcp" Type="Port" Required="true">8000</Config></Container>`);
+  const taken = [{ port: 8443, type: 'TCP', app: 'unifi-os-server' }];
+  assert.deepEqual(u.portPlan(t, 'binhex-crafty-4', taken), { moved: [{ from: '8443', to: '8444', protocol: 'tcp', app: 'unifi-os-server' }], stuck: [] });
+  const host = { ...t, network: 'host' };
+  assert.deepEqual(u.portPlan(host, 'binhex-crafty-4', taken), { moved: [], stuck: [{ port: '8443', app: 'unifi-os-server' }] });
+});

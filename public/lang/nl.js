@@ -3755,4 +3755,11 @@ window.TB_LANG.nl = {
   "Still stopped on Unraid": "Nog gestopt op Unraid",
   "Taking these over failed, so they run on Unraid again as before: {list}.": "Deze overnemen lukte niet, dus ze draaien weer op Unraid zoals voordien: {list}.",
   "Taking these over failed and they could not be started on Unraid again. Start them there yourself: {list}.": "Deze overnemen lukte niet en ze konden op Unraid niet opnieuw starten. Start ze daar zelf: {list}.",
+  "Port {from} is already used by {app} here: the app gets {to} instead.": "Poort {from} wordt hier al gebruikt door {app}: de app krijgt in de plaats {to}.",
+  "Port {port} is already used by {app} here. On the host network the app can't use another port: it won't start until {app} stops.": "Poort {port} wordt hier al gebruikt door {app}. Op het hostnetwerk kan de app geen andere poort nemen: hij start pas als {app} stopt.",
+  "port {from} → {to}": "poort {from} → {to}",
+  "Port {from} → {to}": "Poort {from} → {to}",
+  "a port is taken: it won't start": "een poort is bezet: hij start niet",
+  "another program on this server": "een ander programma op deze server",
+  "Port {port} is already in use on this server. Choose another port.": "Poort {port} is al in gebruik op deze server. Kies een andere poort.",
 };
