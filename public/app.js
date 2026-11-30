@@ -478,7 +478,8 @@
     $('#storeFree').textContent = bytes(s.free);
     $('#storeFreeLabel').textContent = t('free');
     const bar = $('#storeBar'); bar.style.width = pct.toFixed(1) + '%'; bar.className = level(pct, 80, 92);
-    const fix = repairLine(s.repair);
+    // While rebuilding, the bar under the widget (rebuildRow) shows it; this line keeps the space used.
+    const fix = s.repair && s.repair.state !== 'rebuilding' ? repairLine(s.repair) : '';
     $('#storeLine').textContent = fix || t(s.pools > 1 ? '{used} of {total} used in {n} pools' : '{used} of {total} used', { used: bytes(s.used), total: bytes(s.total), n: s.pools });
     const [label, cls] = s.repair && s.repair.state === 'rebuilding' ? [t('Rebuilding'), 'warn'] : poolHealth(s.health);
     st.textContent = label; st.className = 'pill ' + cls;
@@ -532,11 +533,20 @@
   const SMART_RESULT = { ok: ['Passed', 'ok'], failed: ['Failed', 'bad'], fatal: ['Failed', 'bad'], aborted: ['Stopped', 'warn'], interrupted: ['Stopped', 'warn'] };
   const smartKind = (x) => t(x.type === 'short' ? 'Short test' : x.type === 'long' ? 'Long test' : 'Self-test');
   const smartResult = (x) => { const [k, cls] = SMART_RESULT[x.result] || ['Finished', '']; return [t(k), cls]; };
+  // A rebuild after a disk was replaced: a line with a bar at the top of the same list, until ZFS is done.
+  function rebuildRow(r) {
+    if (!r || r.state !== 'rebuilding') return '';
+    const pct = Math.max(0, Math.min(100, r.progress || 0));
+    const where = r.bay ? t('New disk in bay {bay}', { bay: r.bay }) : r.disk || '';
+    return `<li class="smart-test"><span class="smart-k">${esc(t('Rebuilding {pool}', { pool: r.pool }))} <span class="muted">${esc(where)}</span></span><b>${esc(nf0.format(pct) + '%')}</b>
+      <span class="bar"><span style="width:${Math.max(2, pct).toFixed(0)}%"></span></span>${r.left ? `<span class="muted smart-left">${esc(t('{time} left', { time: duration(r.left) }))}</span>` : ''}</li>`;
+  }
   function renderSmartTests() {
     const box = $('#storeTests'); if (!box) return;
     const list = (S.overview && S.overview.smartTests) || [];
-    box.hidden = !list.length;
-    box.innerHTML = list.map((x) => {
+    const rebuild = rebuildRow(S.overview && S.overview.storage && S.overview.storage.repair);
+    box.hidden = !list.length && !rebuild;
+    box.innerHTML = rebuild + list.map((x) => {
       const disk = [x.name, x.model].filter(Boolean).join(' · ');
       if (x.done) {
         const [res, cls] = smartResult(x);
@@ -561,7 +571,11 @@
   }
   function repairLine(r) {
     if (!r) return '';
-    if (r.state === 'rebuilding') return t('Rebuilding {pool}: {pct}%', { pool: r.pool, pct: nf0.format(r.progress || 0) });
+    if (r.state === 'rebuilding') {
+      const bits = [t('Rebuilding {pool}: {pct}%', { pool: r.pool, pct: nf0.format(r.progress || 0) })];
+      if (r.left) bits.push(t('{time} left', { time: duration(r.left) }));
+      return bits.join(' · ');
+    }
     if (r.state === 'replacing') return t('New disk found. Rebuilding {pool} starts now.', { pool: r.pool });
     if (r.state === 'waiting' && r.bay) return t('A disk failed in bay {bay}. Put a new disk in that bay and the pool rebuilds itself.', { bay: r.bay });
     if (r.state === 'waiting') return t('A disk in {pool} failed. Put a new disk in its place and the pool rebuilds itself.', { pool: r.pool });

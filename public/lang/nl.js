@@ -563,6 +563,8 @@ window.TB_LANG.nl = {
   "Protected (good for most homes)": "Beschermd (goed voor de meeste thuisservers)",
   "Rebuilding": "Herstelt",
   "Rebuilding {pool}: {pct}%": "Herstel van {pool}: {pct}%",
+  "Rebuilding {pool}": "Herstel van {pool}",
+  "New disk in bay {bay}": "Nieuwe schijf in bay {bay}",
   "New disk found. Rebuilding {pool} starts now.": "Nieuwe schijf gevonden. Het herstel van {pool} start nu.",
   "A disk failed in bay {bay}. Put a new disk in that bay and the pool rebuilds itself.": "Een schijf in bay {bay} is stuk. Stop er een nieuwe schijf in, dan herstelt de pool zichzelf.",
   "A disk in {pool} failed. Put a new disk in its place and the pool rebuilds itself.": "Een schijf in {pool} is stuk. Stop er een nieuwe schijf in de plaats, dan herstelt de pool zichzelf.",

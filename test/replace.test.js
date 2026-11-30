@@ -35,6 +35,9 @@ test('two free disks, a disk that is too small, or a rebuild already running: do
   assert.equal(busy.waiting.length, 0);
   assert.equal(repairView(running, busy).state, 'rebuilding');
   assert.equal(repairView(running, busy).progress, 35.48);
+  assert.equal(repairView(running, busy).left, 12 * 60 + 10);
+  const withNew = [{ ...running[0], devices: [disk('/dev/sda', 'ONLINE'), { ...disk('/dev/sdb', 'REMOVED'), replacing: true }, { ...disk('/dev/sde', 'ONLINE'), replacing: true, resilvering: true }] }];
+  assert.equal(repairView(withNew, busy).disk, 'sde');
 });
 
 test('a disk that is still there but faulted asks to be replaced, it is not erased', () => {

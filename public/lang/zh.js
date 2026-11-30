@@ -561,6 +561,8 @@ window.TB_LANG.zh = {
   "Protected (good for most homes)": "受保护（适合大多数家庭）",
   "Rebuilding": "正在重建",
   "Rebuilding {pool}: {pct}%": "正在重建 {pool}：{pct}%",
+  "Rebuilding {pool}": "正在重建 {pool}",
+  "New disk in bay {bay}": "盘位 {bay} 中的新磁盘",
   "New disk found. Rebuilding {pool} starts now.": "发现新磁盘。正在开始重建 {pool}。",
   "A disk failed in bay {bay}. Put a new disk in that bay and the pool rebuilds itself.": "盘位 {bay} 中的磁盘已损坏。把新磁盘放进那个盘位，存储池会自己重建。",
   "A disk in {pool} failed. Put a new disk in its place and the pool rebuilds itself.": "{pool} 中有一块磁盘损坏。换上一块新磁盘，存储池会自己重建。",

@@ -561,6 +561,8 @@ window.TB_LANG.es = {
   "Protected (good for most homes)": "Protegido (bueno para la mayoría de hogares)",
   "Rebuilding": "Reconstruyendo",
   "Rebuilding {pool}: {pct}%": "Reconstruyendo {pool}: {pct}%",
+  "Rebuilding {pool}": "Reconstruyendo {pool}",
+  "New disk in bay {bay}": "Disco nuevo en la bahía {bay}",
   "New disk found. Rebuilding {pool} starts now.": "Disco nuevo encontrado. La reconstrucción de {pool} empieza ahora.",
   "A disk failed in bay {bay}. Put a new disk in that bay and the pool rebuilds itself.": "Ha fallado un disco en la bahía {bay}. Pon un disco nuevo en esa bahía y el pool se reconstruye solo.",
   "A disk in {pool} failed. Put a new disk in its place and the pool rebuilds itself.": "Ha fallado un disco de {pool}. Pon un disco nuevo en su lugar y el pool se reconstruye solo.",

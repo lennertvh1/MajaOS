@@ -561,6 +561,8 @@ window.TB_LANG.ja = {
   "Protected (good for most homes)": "保護あり（ほとんどの家庭向け）",
   "Rebuilding": "再構築中",
   "Rebuilding {pool}: {pct}%": "{pool} を再構築中: {pct}%",
+  "Rebuilding {pool}": "{pool} を再構築中",
+  "New disk in bay {bay}": "ベイ {bay} の新しいディスク",
   "New disk found. Rebuilding {pool} starts now.": "新しいディスクが見つかりました。{pool} の再構築を始めます。",
   "A disk failed in bay {bay}. Put a new disk in that bay and the pool rebuilds itself.": "ベイ {bay} のディスクが故障しました。そのベイに新しいディスクを入れると、プールが自分で再構築します。",
   "A disk in {pool} failed. Put a new disk in its place and the pool rebuilds itself.": "{pool} のディスクが故障しました。代わりに新しいディスクを入れると、プールが自分で再構築します。",

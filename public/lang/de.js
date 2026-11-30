@@ -561,6 +561,8 @@ window.TB_LANG.de = {
   "Protected (good for most homes)": "Geschützt (gut für die meisten Heimserver)",
   "Rebuilding": "Neuaufbau",
   "Rebuilding {pool}: {pct}%": "Neuaufbau von {pool}: {pct} %",
+  "Rebuilding {pool}": "Neuaufbau von {pool}",
+  "New disk in bay {bay}": "Neue Festplatte in Schacht {bay}",
   "New disk found. Rebuilding {pool} starts now.": "Neue Festplatte gefunden. Der Neuaufbau von {pool} startet jetzt.",
   "A disk failed in bay {bay}. Put a new disk in that bay and the pool rebuilds itself.": "Eine Festplatte im Schacht {bay} ist ausgefallen. Legen Sie eine neue Festplatte in diesen Schacht, dann baut der Pool sich selbst neu auf.",
   "A disk in {pool} failed. Put a new disk in its place and the pool rebuilds itself.": "Eine Festplatte in {pool} ist ausgefallen. Legen Sie eine neue an ihre Stelle, dann baut der Pool sich selbst neu auf.",
