@@ -150,8 +150,8 @@ test('zpool status: pools, disks, roles and errors', () => {
   assert.deepEqual(pools[0].devices.map((d) => [d.disk, d.vdev, d.role]), [['nvme0n1', 'mirror', 'data'], ['nvme1n1', 'mirror', 'data']]);
   const tank = pools[1].devices;
   assert.equal(tank.length, 5);
-  assert.deepEqual(tank.find((d) => d.disk === 'sdc'), { path: '/dev/sdc1', disk: 'sdc', role: 'data', vdev: 'raidz1', state: 'FAULTED', errors: 4 });
-  assert.deepEqual(tank.find((d) => d.disk === 'sde'), { path: '/dev/sde1', disk: 'sde', role: 'cache', vdev: null, state: 'ONLINE', errors: 0 });
+  assert.deepEqual(tank.find((d) => d.disk === 'sdc'), { path: '/dev/sdc1', disk: 'sdc', role: 'data', vdev: 'raidz1', vdevId: 'raidz1-0', state: 'FAULTED', errors: 4 });
+  assert.deepEqual(tank.find((d) => d.disk === 'sde'), { path: '/dev/sde1', disk: 'sde', role: 'cache', vdev: null, vdevId: null, state: 'ONLINE', errors: 0 });
 });
 
 test('scrubstatus: lopend en afgelopen', () => {

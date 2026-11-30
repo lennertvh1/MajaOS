@@ -2318,6 +2318,31 @@
     if (free) bays.slots[free] = { key: 's:DEMOSDJ', label: 'TOSHIBA MG08ACA16TE · DEMOSDJ' };
     return { disks: disks.map((d) => ({ name: d.name, serial: d.serial, model: d.model, size: d.size })), added: ['sdj'] };
   }
+  // Like lib/expand.js: the ways a ZFS pool can grow, and adding the disks after the user confirmed.
+  function demoExpand(method, p, body) {
+    const members = disks.filter((d) => d.pool === p.name);
+    const groups = p.layout === 'mirror' ? Math.max(1, Math.round(members.length / 2)) : 1;
+    const modes = p.layout === 'stripe' ? ['stripe'] : p.layout === 'mirror' ? (groups === 1 ? ['mirrors', 'copy'] : ['mirrors']) : /^raidz/.test(p.layout) ? ['raidz'] : [];
+    const free = disks.filter((d) => !d.pool && !d.boot);
+    const smallest = members.length ? Math.min(...members.map((d) => d.size)) : null;
+    if (method === 'GET') {
+      return { name: p.name, modes, groups: [], smallest, memberSizes: members.map((d) => d.size), busy: null, raidzUnsupported: false, expand: p.expand || null,
+        disks: free.map((d) => ({ name: d.name, size: d.size, model: d.model, serial: d.serial, rotational: d.rotational, transport: d.transport, warn: d.name === 'sdg' ? 'Has partitions (ntfs). They will be erased.' : null })) };
+    }
+    const mode = String(body.mode || '');
+    if (!modes.includes(mode)) throw err('This pool cannot grow that way. Choose one of the options shown.');
+    const chosen = [...new Set(body.disks || [])].map((n) => free.find((d) => d.name === n));
+    if (!chosen.length || chosen.some((d) => !d)) throw err('Choose a disk to add.');
+    if (mode === 'mirrors' && chosen.length % 2) throw err('Mirror pairs need an even number of disks.');
+    if ((mode === 'copy' || mode === 'raidz') && chosen.length > 1) throw err('Add one disk at a time this way.');
+    if ((mode === 'copy' || mode === 'raidz') && smallest && chosen[0].size < smallest * 0.99) throw err('The disk ' + chosen[0].name + ' is smaller than the disks in the pool. Choose one of at least the same size.');
+    if (String(body.confirm || '') !== p.name) throw err('Type the pool name to confirm that the disks may be erased.');
+    const sizes = chosen.map((d) => d.size).sort((a, b) => b - a);
+    const more = mode === 'stripe' ? sizes.reduce((a, x) => a + x, 0) : mode === 'mirrors' ? sizes.reduce((a, x, i) => (i % 2 ? a + Math.min(x, sizes[i - 1]) : a), 0) : mode === 'raidz' ? Math.min(sizes[0], smallest) : 0;
+    chosen.forEach((d) => Object.assign(d, { pool: p.name, role: 'data', vdev: p.layout, state: 'ONLINE' }));
+    p.diskCount += chosen.length; p.free += more; p.total += more;
+    return { name: p.name, mode, disks: chosen.map((d) => d.name) };
+  }
   function zpRoute(method, path, body, query) {
     if (path === '/api/pools/importable') return { pools: exported.map((x) => ({ name: x.pool.name, id: x.id, state: 'ONLINE', status: '' })) };
     if (path === '/api/pools/import') {
@@ -2328,11 +2353,12 @@
       x.disks.forEach((n) => { const d = disks.find((y) => y.name === n); if (d) Object.assign(d, { pool: x.pool.name, role: 'data', vdev: x.pool.layout, state: 'ONLINE' }); });
       return { name: x.pool.name, uses: [] };
     }
-    const m = path.match(/^\/api\/pools\/([A-Za-z][A-Za-z0-9_.:-]{0,63})(?:\/(scrub|scrub-stop|export))?$/);
+    const m = path.match(/^\/api\/pools\/([A-Za-z][A-Za-z0-9_.:-]{0,63})(?:\/(scrub|scrub-stop|export|expand))?$/);
     if (!m || ['options', 'importable', 'import'].includes(m[1])) return undefined;
     const p = pools.find((x) => x.name === m[1] && x.kind !== 'mixed');
     if (!p) throw err('This pool doesn\'t exist (anymore).', 404);
     const act = m[2];
+    if (act === 'expand') return demoExpand(method, p, body || {});
     if (act === 'scrub') { p.scrub = { kind: 'scrub', running: true, progress: 1, errors: 0, last: null, started: Date.now() }; return { name: p.name, scrub: 'started' }; }
     if (act === 'scrub-stop') { if (!p.scrub || !p.scrub.running) throw err('No check is running on this pool.', 409); p.scrub = { ...p.scrub, running: false, progress: null }; return { name: p.name, scrub: 'stopped' }; }
     const users = demoPoolUsers('/' + p.name);
@@ -3388,6 +3414,7 @@
     if (dk) { await wait(rnd(250, 600)); return demoDisk(decodeURIComponent(dk[1]), !!dk[2]); }
     if (path.startsWith('/api/mixed-pools/')) { const r = mxRoute('GET', path); if (r !== undefined) return r; }
     if (path === '/api/pools/importable') return zpRoute('GET', path);
+    if (/^\/api\/pools\/[^/]+\/expand$/.test(path)) return zpRoute('GET', path);
     if (path === '/api/pools/progress') return demoProgress();
     if (path === '/api/storage/disks') return { disks: disks.map((d) => ({ name: d.name, serial: d.serial, model: d.model, size: d.size })) };
     if (path.startsWith('/api/unraid') && !path.startsWith('/api/unraid/')) return unraidJob && !unraidProgress().done ? { found: true, running: true } : unraidSsh ? unraidSshScan() : unraidScan();

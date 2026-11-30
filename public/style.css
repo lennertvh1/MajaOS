@@ -1877,6 +1877,10 @@ body.role-user #desk, body.role-user .topnav [data-open]:not([data-open="files"]
 .wz-steps li.done span { border-color: var(--accent); color: var(--accent); }
 .wz-body { display: grid; gap: 12px; min-height: 220px; align-content: start; }
 .wz-q { margin: 0; font-size: 17px; }
+/* Add disks to a pool (poolExpandWindow) */
+.ex-pool { max-width: 260px; margin-bottom: 14px; }
+.ex-win .wz-q { margin: 14px 0 8px; }
+.ex-win .btn-row { margin-top: 14px; }
 .wz-review { margin: 0; }
 .wz-confirm { padding: 12px; border-radius: 12px; border: 1px solid var(--warn); background: var(--glass); }
 .wz-btns { align-items: center; }

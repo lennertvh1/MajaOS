@@ -3447,6 +3447,95 @@
       </ul>`;
   }
 
+  // Add disks to a ZFS pool (lib/expand.js). Nothing is added until the user ticks the disks and types the pool's name.
+  const EXPAND_MODES = {
+    stripe: ['More space', 'The disks are added next to the others. Still no protection: if one disk fails, you lose the whole pool.'],
+    mirrors: ['A new mirror pair', 'Two disks that copy each other are added. More space, the same protection. Choose the disks in pairs.'],
+    copy: ['An extra copy', 'The disk becomes one more copy in the mirror. No more space, but one more disk may fail.'],
+    raidz: ['One more disk in RAID-Z', 'ZFS spreads the data over the new disk in the background, which takes hours. One disk at a time.'],
+  };
+  async function poolExpandWindow(name, pools) {
+    openWindow(t('Add disks to {name}', { name }), `<p class="lead">${t('Looking for disks…')}</p>`);
+    $('#winBody').classList.add('ex-win');
+    let o;
+    try { o = await api.get(`/api/pools/${encodeURIComponent(name)}/expand`); }
+    catch (e) { $('#winBody').innerHTML = `<p class="lead">${esc(tr(e.message))}</p>`; return; }
+    const body = $('#winBody');
+    const W = { mode: o.modes[0] || null, picked: new Set(), confirm: '' };
+    const back = `<button class="btn" type="button" data-ex-back>${t('Back to storage')}</button>`;
+    const poolPick = pools && pools.length > 1 ? `<label class="fld ex-pool"><span>${t('Pool')}</span><select class="field" data-ex-pool>${pools.map((n) => `<option${n === name ? ' selected' : ''}>${esc(n)}</option>`).join('')}</select></label>` : '';
+    const added = () => {
+      const d = o.disks.filter((x) => W.picked.has(x.name)).map((x) => x.size).sort((a, b) => b - a);
+      if (!d.length) return 0;
+      if (W.mode === 'stripe') return d.reduce((a, x) => a + x, 0);
+      if (W.mode === 'mirrors') return d.reduce((a, x, i) => (i % 2 ? a + Math.min(x, d[i - 1]) : a), 0);
+      if (W.mode === 'raidz') return Math.min(d[0], o.smallest || d[0]);
+      return 0;
+    };
+    const problem = () => {
+      const n = W.picked.size;
+      if (!n) return t('Tick the disks to add.');
+      if (W.mode === 'mirrors' && n % 2) return t('Mirror pairs need an even number of disks.');
+      if ((W.mode === 'copy' || W.mode === 'raidz') && n > 1) return t('Add one disk at a time this way.');
+      const small = (W.mode === 'copy' || W.mode === 'raidz') && o.smallest && o.disks.find((x) => W.picked.has(x.name) && x.size < o.smallest * 0.99);
+      if (small) return t('The disk {disk} is smaller than the disks in the pool. Choose one of at least the same size.', { disk: small.name });
+      if (W.confirm !== name) return t('Type {name} to confirm that the chosen disks may be erased.', { name });
+      return null;
+    };
+    const draw = () => {
+      if (o.busy || !o.modes.length || !o.disks.length) {
+        const why = o.busy ? tr(o.busy)
+          : !o.modes.length ? (o.raidzUnsupported ? t('This pool needs a newer ZFS feature first. Run zpool upgrade {name} in the terminal, then try again.', { name }) : t('This pool is built in a way that cannot grow from here.'))
+          : t('There are no free disks. Put a disk in and click Look for new disks in Storage.');
+        body.innerHTML = `${poolPick}<p class="lead">${esc(why)}</p><div class="btn-row">${back}</div>`;
+        return;
+      }
+      const tile = (d) => `<button type="button" class="pool-disk-tile${W.picked.has(d.name) ? ' on' : ''}" data-ex-disk="${esc(d.name)}" aria-pressed="${W.picked.has(d.name) ? 'true' : 'false'}">
+        ${poolDiskArt(d)}<span class="pool-disk-size">${esc(bytes(d.size))}</span><span class="pool-disk-model muted small">${esc(d.model || d.name)}</span>
+        <span class="pool-disk-bay muted small">${esc(d.name)}</span>${d.warn && W.picked.has(d.name) ? `<span class="pool-disk-warn small temp-warn" title="${esc(tr(d.warn))}">${t('Its data is erased')}</span>` : ''}</button>`;
+      const more = added(), why = problem();
+      body.innerHTML = `${poolPick}
+        <h3 class="wz-q">${t('How should {name} grow?', { name })}</h3>
+        <div class="pool-kinds" role="radiogroup" aria-label="${esc(t('How the pool grows'))}">${o.modes.map((m) => `<label class="layout${W.mode === m ? ' on' : ''}"><input type="radio" name="exMode" value="${m}"${W.mode === m ? ' checked' : ''}><b>${esc(t(EXPAND_MODES[m][0]))}</b><span class="small muted">${esc(t(EXPAND_MODES[m][1]))}</span></label>`).join('')}</div>
+        <h3 class="wz-q">${t('Which disks?')}</h3>
+        <div class="pool-disk-tiles">${o.disks.map(tile).join('')}</div>
+        <p class="pool-space-note ${more ? 'temp-ok' : ''}">${esc(W.picked.size ? (more ? t('About {size} more space.', { size: bytes(more) }) : t('No more space, one more copy of your data.')) : '')}</p>
+        <label class="fld"><span>${t('Type {name} to confirm that the chosen disks may be erased.', { name })}</span>
+          <input class="field" data-ex-confirm spellcheck="false" autocomplete="off" value="${esc(W.confirm)}" placeholder="${esc(name)}"></label>
+        <p class="small temp-warn" data-ex-why>${why && W.picked.size ? esc(why) : ''}</p>
+        <div class="btn-row">${back}<button class="btn primary" type="button" data-ex-go${why ? ' disabled' : ''}>${t('Add disks')}</button></div>`;
+    };
+    draw();
+    body.addEventListener('change', (e) => {
+      if (e.target.name === 'exMode') { W.mode = e.target.value; draw(); }
+      if (e.target.matches('[data-ex-pool]')) poolExpandWindow(e.target.value, pools);
+    });
+    body.addEventListener('input', (e) => {
+      if (!e.target.matches('[data-ex-confirm]')) return;
+      W.confirm = e.target.value.trim();
+      const why = problem(), go = $('[data-ex-go]', body), line = $('[data-ex-why]', body);
+      if (go) go.disabled = !!why;
+      if (line) line.textContent = why && W.picked.size && W.confirm ? why : '';
+    });
+    body.addEventListener('click', async (e) => {
+      if (e.target.closest('[data-ex-back]')) { storageWindow(); return; }
+      const tileEl = e.target.closest('[data-ex-disk]');
+      if (tileEl) {
+        const n = tileEl.dataset.exDisk;
+        if (W.picked.has(n)) W.picked.delete(n); else { if (W.mode === 'copy' || W.mode === 'raidz') W.picked.clear(); W.picked.add(n); }
+        draw(); return;
+      }
+      const go = e.target.closest('[data-ex-go]'); if (!go || problem()) return;
+      go.disabled = true; go.textContent = t('Adding…');
+      try {
+        await api.post(`/api/pools/${encodeURIComponent(name)}/expand`, { mode: W.mode, disks: [...W.picked], confirm: W.confirm });
+        toast(W.mode === 'raidz' ? t('The disk was added to {name}. ZFS now spreads the data over it; Storage shows the progress.', { name }) : t('The disks were added to {name}.', { name }));
+        loadOverview().catch(() => {});
+        storageWindow();
+      } catch (ex) { toast(tr(ex.message), true); go.disabled = false; go.textContent = t('Add disks'); }
+    });
+  }
+
   // Create pool as a wizard: 1 kind (ZFS or mixed disks), 2 disks, 3 protection, 4 name and options, 5 overview with
   // the confirmation, then the job's steps (createPoolJob). The same checks as lib/zpool.js and lib/mixed.js.
   async function poolCreateWindow(bays) {
@@ -5079,14 +5168,17 @@
         ${poolHead(p, t('ZFS pool'), [layoutName(p.layout), p.diskCount ? t(p.diskCount === 1 ? '{n} disk' : '{n} disks', { n: p.diskCount }) : null].filter(Boolean).join(' · '))}
         ${usage(p.used, p.total, true)}
         <p class="pool-status">${esc(scrubText(p.scrub))}</p>
+        ${p.expand && p.expand.running ? `<p class="pool-status temp-warn">${esc(t('Spreading the data over the new disk: {pct}%', { pct: nf0.format(p.expand.progress || 0) }) + (p.expand.left ? ' · ' + t('{time} left', { time: duration(p.expand.left) }) : ''))}</p>` : ''}
         <div class="pool-acts">
           ${p.scrub && p.scrub.running ? `<button class="btn sm" type="button" data-zp-act="scrub-stop">${t('Stop check')}</button>` : `<button class="btn sm" type="button" data-zp-act="scrub">${t('Check now')}</button>`}
+          <button class="btn sm" type="button" data-zp-act="expand">${t('Add disks')}</button>
           <button class="btn sm" type="button" data-zp-act="export">${t('Disconnect')}</button>
           ${sleepBtn(p)}<span class="grow"></span><button class="btn sm danger" type="button" data-zp-act="destroy">${t('Delete pool')}</button></div>
         ${diskList(disks)}
       </section>`;
     };
     const loose = s.disks.filter((d) => !d.pool);
+    const zfsPools = s.pools.filter((p) => p.kind !== 'mixed').map((p) => p.name);
     $('#winBody').innerHTML = `
       <div class="stat-strip">
         <div class="stat"><b>${bytes(s.free)}</b><span>${t('free')}</span></div>
@@ -5099,7 +5191,7 @@
       ${!s.zfsError && repairLine(s.repair) ? `<p class="lead temp-warn">${esc(repairLine(s.repair))}${s.repair.state === 'ready' ? ` <button class="btn sm primary" type="button" data-rebuild="${esc(s.repair.pool)}">${t('Start rebuild')}</button>` : ''}</p>` : ''}
       <div class="section-head"><h2>${t('Pools')}</h2><span class="btn-row"><button class="btn sm" type="button" data-disk-rescan>${t('Look for new disks')}</button><button class="btn sm" type="button" data-pool-import>${t('Import pool')}</button><button class="btn sm primary" type="button" data-pool-new>${t('Create pool')}</button></span></div>
       <div id="poolsBox">${s.pools.map(poolBlock).join('') || `<p class="empty-card">${t('There is no pool yet. Click Create pool to combine your disks.')}</p>`}</div>
-      ${loose.length ? `<div class="section-head"><h2>${t('Disks not in a pool')}</h2></div>
+      ${loose.length ? `<div class="section-head"><h2>${t('Disks not in a pool')}</h2>${zfsPools.length && loose.some((d) => !d.boot) ? `<button class="btn sm" type="button" data-pool-grow>${t('Add to a pool…')}</button>` : ''}</div>
         <section class="pool-card loose"><ul class="disk-list">${loose.map((d) => diskItem(d)).join('')}</ul></section>` : ''}
       <div class="section-head"><h2>${t('Datasets')}</h2><button class="btn sm" type="button" data-open="shares">${t('Manage shared folders')}</button></div>
       <section class="pool-card plain"><ul class="disk-list">${s.datasets.map((d) => {
@@ -5136,6 +5228,8 @@
     };
     watch();
     onWinClose = () => clearTimeout(diskTimer);
+    const grow = $('[data-pool-grow]');
+    if (grow) grow.addEventListener('click', () => poolExpandWindow(zfsPools[0], zfsPools));
     // A new disk waits for the user (Settings → Storage → Rebuild automatically is off): erase it and rebuild.
     const rb = $('[data-rebuild]');
     if (rb) rb.addEventListener('click', async () => {
@@ -5195,6 +5289,7 @@
       const label = b.textContent;
       const busy = (text) => { b.disabled = true; b.textContent = text; };
       try {
+        if (act === 'expand') { poolExpandWindow(name); return; }
         if (act === 'scrub') { await api.post(url + '/scrub'); toast(t('The check of {name} has started.', { name })); }
         if (act === 'scrub-stop') { await api.post(url + '/scrub-stop'); toast(t('The check of {name} was stopped.', { name })); }
         if (act === 'export') {

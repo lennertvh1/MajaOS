@@ -57,6 +57,7 @@ const about = require('./lib/about');
 const bays = require('./lib/bays');
 const zpool = require('./lib/zpool');
 const replace = require('./lib/replace');
+const expand = require('./lib/expand');
 const shadow = require('./lib/shadow');
 const disks = require('./lib/disks');
 const layout = require('./lib/layout');
@@ -845,12 +846,15 @@ async function handleApi(req, res, url) {
   // Managing a ZFS pool: check (scrub), stop the check, disconnect (export), delete (destroy), import one from the disks.
   if (p === '/api/pools/importable' && method === 'GET') return sendJson(res, 200, await zpool.importable());
   if (p === '/api/pools/import' && method === 'POST') return sendJson(res, 200, await zpool.importPool((await readBody(req)).id));
-  const zp = p.match(/^\/api\/pools\/([A-Za-z][A-Za-z0-9_.:-]{0,63})(?:\/(scrub|scrub-stop|export))?$/);
+  const zp = p.match(/^\/api\/pools\/([A-Za-z][A-Za-z0-9_.:-]{0,63})(?:\/(scrub|scrub-stop|export|expand))?$/);
   if (zp && zp[1] !== 'options' && zp[1] !== 'importable' && zp[1] !== 'import') {
     const [, name, act] = zp;
     if (act === 'scrub' && method === 'POST') return sendJson(res, 200, await zpool.scrub(name));
     if (act === 'scrub-stop' && method === 'POST') return sendJson(res, 200, await zpool.scrub(name, true));
     if (act === 'export' && method === 'POST') return sendJson(res, 200, await zpool.exportPool(name));
+    // Add disks to a pool (lib/expand.js): the choices, then the change after the user confirmed with the pool's name.
+    if (act === 'expand' && method === 'GET') return sendJson(res, 200, await expand.expandOptions(name));
+    if (act === 'expand' && method === 'POST') return sendJson(res, 200, await expand.expandPool(name, await readBody(req)));
     if (!act && method === 'DELETE') return sendJson(res, 200, await zpool.startDestroy(name, url.searchParams.get('confirm'), { force: url.searchParams.get('force') === '1' }));
   }
   // Pools with mixed disks: update or check the parity, the schedule, replacing a disk, and removing the pool (the files
