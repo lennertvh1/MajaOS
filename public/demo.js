@@ -2545,8 +2545,13 @@
     if (!unraidSsh && (b.shares || []).length && !b.pool) throw err('Shared folders come along with the data disks. Tick the data disks too.');
     (b.users || []).forEach((u) => { if (String(u.password || '').length < 8) throw err('Choose a password of at least 8 characters.'); steps.push({ id: 'user:' + u.name, label: 'User {name}', name: u.name, secs: 1 }); });
     (b.shares || []).forEach((n) => steps.push({ id: 'share:' + n, label: 'Shared folder {name}', name: n, secs: 1 }));
-    (b.apps || []).forEach((a) => { const x = scan.apps.find((y) => y.file === a.file); if (x) steps.push({ id: 'app:' + a.file, label: 'App {name}', name: x.name, secs: a.data ? 4 : 2, app: x }); });
-    (b.vms || []).forEach((n) => steps.push({ id: 'vm:' + n, label: 'VM {name}', name: n, secs: 4 }));
+    // Over the network: what happens on Unraid (stopped, autostart off), like lib/unraid.js. qbittorrent's autostart can't be turned off.
+    const ssh = unraidSsh ? unraidSshScan() : null;
+    const onUnraid = (running, name) => (ssh ? { stopped: running ? true : null, autostart: name === 'qbittorrent' ? 'failed' : 'off' } : null);
+    (b.apps || []).forEach((a) => { const x = scan.apps.find((y) => y.file === a.file); const live = ssh && ssh.apps.find((y) => y.file === a.file);
+      if (x) steps.push({ id: 'app:' + a.file, label: 'App {name}', name: x.name, secs: a.data ? 4 : 2, app: x, unraid: onUnraid(live && live.state === 'running', x.name) }); });
+    (b.vms || []).forEach((n) => { const v = ssh && ssh.vms.find((y) => y.name === n);
+      steps.push({ id: 'vm:' + n, label: 'VM {name}', name: n, secs: 4, unraid: onUnraid(!!(v && v.state && !/shut off/i.test(v.state)), n) }); });
     if (!steps.length) throw err('Choose what you want to take over.');
     // Like the real server: an app whose name is taken fails, the rest goes on.
     steps.forEach((x) => { if (x.app && apps.some((a) => a.name === x.app.slug)) x.error = 'An app named ' + x.app.slug + ' already exists. Choose another name.'; });
@@ -2557,9 +2562,12 @@
     if (!unraidJob) return { state: 'idle' };
     const j = unraidJob, total = j.steps.reduce((a, x) => a + x.secs, 0);
     let left = (Date.now() - j.at) / 1000;
-    const steps = j.steps.map(({ secs, app, error, ...x }) => {
+    const steps = j.steps.map(({ secs, app, error, unraid, ...x }) => {
       const state = left >= secs ? (error ? 'failed' : 'done') : left > 0 ? 'running' : 'waiting';
-      const out = { ...x, state, ...(state === 'running' ? { percent: Math.round((left / secs) * 100), secs: Math.floor(left) } : {}), ...(state === 'failed' ? { error } : {}) };
+      // Stopped as soon as the step starts; autostart only goes off once the app runs here (not when it failed).
+      // A failed one that was stopped there is started again, as lib/unraid.js does.
+      const u = unraid && state !== 'waiting' ? { stopped: unraid.stopped, autostart: state === 'done' ? unraid.autostart : null, ...(state === 'failed' && unraid.stopped ? { restarted: true } : {}) } : null;
+      const out = { ...x, state, ...(u ? { unraid: u } : {}), ...(state === 'running' ? { percent: Math.round((left / secs) * 100), secs: Math.floor(left) } : {}), ...(state === 'failed' ? { error } : {}) };
       left -= secs; return out;
     });
     const done = steps.every((x) => x.state === 'done' || x.state === 'failed');

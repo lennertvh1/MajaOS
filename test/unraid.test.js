@@ -177,3 +177,21 @@ else if (/^stat -c/.test(cmd)) console.log('34359738368');
   await v.close();
   assert.equal(fs.existsSync(path.join(tmp, 'run', 'ssh')), false); // the password script and the copied config are gone
 });
+
+test('a taken-over app no longer starts on Unraid: its line leaves unraid-autostart, the others stay', () => {
+  const cmd = u.noAutostartCommand("plex's");
+  assert.match(cmd, /awk -v n='plex'\\''s' '\$1 != n'/);
+  assert.match(cmd, /docker update --restart=no 'plex'\\''s'/);
+  // Run it for real against a copy of the file, with a fake docker on the PATH.
+  const fs = require('node:fs'), os = require('node:os'), path = require('node:path'), { execFileSync } = require('node:child_process');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ur-auto-'));
+  const file = path.join(dir, 'unraid-autostart');
+  fs.writeFileSync(file, 'jellyfin\nplex 30\nplexify\nhomeassistant 10\n');
+  fs.writeFileSync(path.join(dir, 'docker'), '#!/bin/sh\necho "$@" > "$(dirname "$0")/docker.args"\n', { mode: 0o755 });
+  const local = u.noAutostartCommand('plex').replace('/var/lib/docker/unraid-autostart', file);
+  execFileSync('sh', ['-c', local], { env: { ...process.env, PATH: dir + ':' + process.env.PATH } });
+  assert.equal(fs.readFileSync(file, 'utf8'), 'jellyfin\nplexify\nhomeassistant 10\n');
+  assert.equal(fs.existsSync(file + '.majaos'), false);
+  assert.equal(fs.readFileSync(path.join(dir, 'docker.args'), 'utf8').trim(), 'update --restart=no plex');
+  fs.rmSync(dir, { recursive: true });
+});

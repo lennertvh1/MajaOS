@@ -4188,12 +4188,12 @@
     el.innerHTML = `<p class="lead">${t('Loading…')}</p>`;
     const p = await api.get('/api/unraid/progress').catch(() => ({ state: 'idle' }));
     if (settingsTab() !== 'migration') return;
-    if (p.state === 'running') { unraidFlow(el); return; }
+    if (p.state === 'running') { unraidProgress(el); return; }
     el.innerHTML = `${paneHint(t('Move from Unraid to MajaOS. Choose whether to connect the Unraid USB stick and disks here, or copy from a running Unraid server over the network.'))}
       <section class="pool-card plain mig-card">
         <span class="mig-ico" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4 7h11M11 3l4 4-4 4M20 17H9M13 13l-4 4 4 4"/></svg></span>
-        <div class="mig-text"><b>${t('Migrate from Unraid to MajaOS')}</b><div class="muted small">${t('Choose how to connect to your Unraid server.')}
-          <div class="btn-row" style="margin-top:12px"><button class="btn primary" type="button" data-mig-usb>${t('USB stick and disks')}</button><button class="btn" type="button" data-mig-network>${t('Over the network')}</button></div>
+        <div class="mig-text"><b>${t('Migrate from Unraid to MajaOS')}</b><div class="muted small">${t('A few steps take your shared folders, users, apps and VMs from Unraid to this server. Nothing starts before you checked the overview.')}
+          <div class="btn-row" style="margin-top:12px"><button class="btn primary" type="button" data-mig-start>${t('Start the migration')}</button></div>
         </div></div>
       </section>
       <section class="pool-card plain mig-card mig-hardware">
@@ -4208,121 +4208,183 @@
           </details>
           <button class="btn primary" type="button" data-mig-hardware>${t('Prepare migration')}</button>
           <p class="form-error" role="alert" data-mig-hardware-msg></p></div>
-      </section>
-
-`;
-    const openMigrationStep = (network) => {
-      const title = t('Migrate from Unraid to MajaOS');
-      const html = network ? `<section class="pool-card plain mig-card mig-net"><div class="mig-text"><b>${t('Unraid to MajaOS over the network')}</b> ${hint(t('MajaOS signs in to your running Unraid server with SSH and copies what you choose over the network. Turn SSH on in Unraid under Settings → Management Access. The old server keeps its files; apps and VMs you take over are stopped there.'))}<p class="muted small">${t('Your Unraid server keeps running; nothing has to move.')}</p><form class="mig-form" data-mig-ssh novalidate><input class="field" name="host" placeholder="${esc(t('Address, e.g. 192.168.1.10'))}" aria-label="${esc(t('Address'))}" autocomplete="off" spellcheck="false"><input class="field" name="user" value="root" aria-label="${esc(t('User name'))}" autocomplete="off" spellcheck="false"><input class="field" name="password" type="password" placeholder="${esc(t('Password'))}" aria-label="${esc(t('Password'))}" autocomplete="off"><button class="btn primary" type="submit">${t('Connect')}</button></form><p class="form-error" role="alert"></p></div></section>` : `<div class="ur-root"></div>`;
-      openWindow(title, html);
-      const winBody = $('#winBody');
-      if (network) {
-        $('[data-mig-ssh]', winBody).addEventListener('submit', async (e) => { e.preventDefault(); const f=e.currentTarget, err=$('.form-error',winBody), btn=$('[type=submit]',f); err.textContent=''; btn.disabled=true; btn.textContent=t('Connecting…'); try { const r=await api.post('/api/unraid/connect',{host:f.elements.host.value.trim(),user:f.elements.user.value.trim(),password:f.elements.password.value}); unraidFlow(winBody,false,r); } catch(ex) { err.textContent=ex.message; btn.disabled=false; btn.textContent=t('Connect'); } });
-      } else unraidFlow(winBody);
-    };
-    $('[data-mig-usb]', el).addEventListener('click', () => openMigrationStep(false));
-    $('[data-mig-network]', el).addEventListener('click', () => openMigrationStep(true));
+      </section>`;
+    $('[data-mig-start]', el).addEventListener('click', () => openUnraidWizard());
     $('[data-mig-hardware]', el).addEventListener('click', () => {
       backupWindow('system');
       toast(t('Create app and VM backups on storage the new server can reach, then restore them there.'));
     });
   }
+  function openUnraidWizard() {
+    openWindow(t('Migrate from Unraid to MajaOS'), '<div class="ur-root"></div>');
+    unraidConnect($('.ur-root', $('#winBody')));
+  }
+  // The steps at the top of the migration wizard: done, the one you are on, and the ones still to come.
+  const wzSteps = (labels, now) => `<ol class="wz-steps">${labels.map((label, i) => `<li class="${i < now ? 'done' : i === now ? 'now' : ''}"${i === now ? ' aria-current="step"' : ''}><span>${i < now ? '✓' : i + 1}</span>${esc(label)}</li>`).join('')}</ol>`;
+  const UR_OUTLINE = () => [t('Connect'), t('Choose'), t('Check'), t('Move')];
+  // Step 1: how MajaOS reaches Unraid. Over the network (SSH) or the stick and disks in this server.
+  function unraidConnect(el, how = 'network', given = {}) {
+    const net = how === 'network';
+    el.innerHTML = `<form class="wz ur-wz" data-ur-connect novalidate>
+      ${wzSteps(UR_OUTLINE(), 0)}
+      <div class="wz-body">
+        <h3 class="wz-q">${t('How can MajaOS reach your Unraid server?')}</h3>
+        <div class="pool-kinds" role="radiogroup" aria-label="${esc(t('How can MajaOS reach your Unraid server?'))}">
+          <label class="layout${net ? ' on' : ''}"><input type="radio" name="how" value="network"${net ? ' checked' : ''}><b>${t('Over the network')}</b>
+            <span class="small muted">${t('Your Unraid server keeps running. MajaOS signs in with SSH and copies what you choose.')}</span></label>
+          <label class="layout${net ? '' : ' on'}"><input type="radio" name="how" value="usb"${net ? '' : ' checked'}><b>${t('USB stick and disks')}</b>
+            <span class="small muted">${t('The Unraid USB stick and its disks are in this server. The data disks keep their files.')}</span></label>
+        </div>
+        ${net ? `<div class="ur-fields">
+            <label class="fld"><span>${t('Address')}</span><input class="field" name="host" value="${esc(given.host || '')}" placeholder="${esc(t('e.g. 192.168.1.10 or tower.local'))}" autocomplete="off" spellcheck="false" required></label>
+            <label class="fld"><span>${t('User name')}</span><input class="field" name="user" value="${esc(given.user || 'root')}" autocomplete="off" spellcheck="false"></label>
+            <label class="fld"><span>${t('Password')}</span><input class="field" name="password" type="password" autocomplete="off"></label>
+          </div>
+          <p class="muted small">${t('Turn SSH on in Unraid first: Settings → Management Access → Use SSH.')}</p>`
+        : `<p class="muted small">${t('Shut down Unraid, put its USB stick and disks in this server, then look for them. Disks you plug in while the server runs may need Look for new disks in Storage.')}</p>`}
+      </div>
+      <p class="form-error" role="alert"></p>
+      <div class="btn-row wz-btns"><button class="btn" type="button" data-ur-cancel>${t('Cancel')}</button><span class="grow"></span>
+        <button class="btn primary" type="submit">${net ? t('Connect') : t('Look for the stick')}</button></div>
+    </form>`;
+    const form = $('[data-ur-connect]', el);
+    const keep = () => ({ host: form.elements.host ? form.elements.host.value : given.host, user: form.elements.user ? form.elements.user.value : given.user });
+    form.addEventListener('change', (e) => { if (e.target.name === 'how') unraidConnect(el, e.target.value, keep()); });
+    $('[data-ur-cancel]', form).addEventListener('click', () => win.close());
+    const first = net ? form.elements.host : null;
+    if (first) setTimeout(() => (form.elements.host.value ? form.elements.password : first).focus(), 0);
+    form.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const err = $('.form-error', form), btn = $('[type=submit]', form);
+      err.textContent = '';
+      if (!net) { unraidFlow(el); return; }
+      if (!form.elements.host.value.trim()) { err.textContent = t('Fill in the address of your Unraid server.'); form.elements.host.focus(); return; }
+      if (!form.elements.password.value) { err.textContent = t('Fill in the password of that user.'); form.elements.password.focus(); return; }
+      btn.disabled = true; btn.textContent = t('Connecting…');
+      try {
+        const r = await api.post('/api/unraid/connect', { host: form.elements.host.value.trim(), user: form.elements.user.value.trim(), password: form.elements.password.value });
+        unraidFlow(el, false, r);
+      } catch (ex) { err.textContent = tr(ex.message); btn.disabled = false; btn.textContent = t('Connect'); }
+    });
+  }
   // given: the answer of /api/unraid/connect (over SSH); otherwise the stick (or the connection that is open) is read.
+  // A wizard: one page per kind of thing to take over (only the kinds the server has), then the overview, then the move.
   async function unraidFlow(el, fresh, given) {
-    el.innerHTML = `<div class="ur-root"><p class="lead">${t('Looking for the Unraid USB stick and its disks…')}</p></div>`;
+    el.innerHTML = `<div class="ur-root"><div class="wz ur-wz">${wzSteps(UR_OUTLINE(), 0)}<p class="lead">${t('Looking for the Unraid USB stick and its disks…')}</p></div></div>`;
     const body = $('.ur-root', el);
+    const toConnect = (how) => { api.post('/api/unraid/close').catch(() => {}); unraidConnect(el, how); };
     let r = given;
     if (!r) {
       try { r = await api.get('/api/unraid' + (fresh ? '?fresh=1' : '')); }
-      catch (e) { body.innerHTML = `<p class="lead">${esc(e.message)}</p><div class="btn-row"><button class="btn" type="button" data-ur-back>${t('Back')}</button></div>`;
-        body.onclick = (x) => { if (x.target.closest('[data-ur-back]')) { api.post('/api/unraid/close').catch(() => {}); migrationPane(el); } }; return; }
+      catch (e) {
+        body.innerHTML = `<div class="wz ur-wz">${wzSteps(UR_OUTLINE(), 0)}<p class="lead">${esc(tr(e.message))}</p>
+          <div class="btn-row wz-btns"><button class="btn" type="button" data-ur-back>${t('Back')}</button></div></div>`;
+        $('[data-ur-back]', body).addEventListener('click', () => toConnect('usb')); return;
+      }
     }
     if (!body.isConnected) return;
-    const back = `<button class="btn" type="button" data-ur-back>${t('Back')}</button>`;
-    body.onclick = (e) => {
-      if (e.target.closest('[data-ur-back]')) { body.onclick = null; api.post('/api/unraid/close').catch(() => {}); migrationPane(el); }
-      if (e.target.closest('[data-ur-again]')) unraidFlow(el, true);
-    };
     if (r.running) { unraidProgress(body); return; }
     if (!r.found) {
-      body.innerHTML = `<p class="lead">${t('No Unraid USB stick found.')}</p>
-        <p class="muted">${t('Put the Unraid USB stick and the disks of your Unraid server in this server. Disks you plug in while it runs may need Look for new disks in Storage.')}</p>
-        <div class="btn-row"><button class="btn primary" type="button" data-ur-again>${t('Look again')}</button>${back}</div>`;
+      body.innerHTML = `<div class="wz ur-wz">${wzSteps(UR_OUTLINE(), 0)}
+        <div class="wz-body"><h3 class="wz-q">${t('No Unraid USB stick found.')}</h3>
+        <p class="muted">${t('Put the Unraid USB stick and the disks of your Unraid server in this server. Disks you plug in while it runs may need Look for new disks in Storage.')}</p></div>
+        <div class="btn-row wz-btns"><button class="btn" type="button" data-ur-back>${t('Back')}</button><span class="grow"></span><button class="btn primary" type="button" data-ur-again>${t('Look again')}</button></div></div>`;
+      $('[data-ur-back]', body).addEventListener('click', () => toConnect('usb'));
+      $('[data-ur-again]', body).addEventListener('click', () => unraidFlow(el, true));
       return;
     }
     const net = r.mode === 'ssh';
     const ROLE_NAME = { data: 'Data disk', parity: 'Parity disk', cache: 'Cache', encrypted: 'Encrypted', zfs: 'ZFS pool', other: 'Other disk' };
     const kindOf = (d) => (d.transport === 'nvme' ? 'NVMe' : d.rotational ? 'HDD' : 'SSD');
     const poolDisks = r.disks.filter((d) => ['data', 'parity'].includes(d.role) || (d.role === 'other' && !d.fs));
+    // What happens on Unraid to an app or VM that comes along (over the network).
+    const onUnraid = (running, vm) => [running ? t(vm ? 'is shut down on Unraid' : 'stops on Unraid') : null, t('autostart goes off on Unraid')].filter(Boolean).join(' · ');
     const appRow = (a, i) => `<li data-ur-find="${esc((a.name + ' ' + a.image).toLowerCase())}"><label class="check ur-item"><input type="checkbox" data-ur-app="${i}"${a.installed ? ' checked' : ''}>
         <span class="ur-icon">${a.icon ? `<img src="${esc(a.icon)}" alt="" loading="lazy">` : ''}</span>
-        <span class="ur-text"><b>${esc(a.name)}</b>${net && a.installed ? ` <span class="pill${a.state === 'running' ? ' ok' : ''}">${esc(a.state === 'running' ? t('Running') : t('Stopped'))}</span>` : ''}<br><span class="muted small">${esc(a.image)}${net && a.state === 'running' ? ' · ' + esc(t('stops on Unraid')) : ''}</span></span></label>
-      <div class="row-side"><select class="field sm" data-ur-appdata="${i}">
+        <span class="ur-text"><b>${esc(a.name)}</b>${net && a.installed ? ` <span class="pill${a.state === 'running' ? ' ok' : ''}">${esc(a.state === 'running' ? t('Running') : t('Stopped'))}</span>` : ''}<br><span class="muted small">${esc(a.image)}${net && a.installed ? ' · ' + esc(onUnraid(a.state === 'running')) : ''}</span></span></label>
+      <div class="row-side"><select class="field sm" data-ur-appdata="${i}" aria-label="${esc(t('App data of {name}', { name: a.name }))}">
         <option value="1">${esc(a.dataSize != null ? t('With app data ({size})', { size: bytes(a.dataSize) }) : t('With app data'))}</option>
         <option value="0">${t('Without app data')}</option></select></div></li>`;
     const vmRow = (v, i) => {
       const size = v.disks.reduce((n, d) => n + (d.size || 0), 0);
       const notes = [v.vcpus ? t('{n} vCPUs', { n: v.vcpus }) : null, v.memory ? bytes(v.memory) + ' RAM' : null, size ? t('disk {size}', { size: bytes(size) }) : null,
         v.disks.length > 1 ? t('only the first disk') : null, v.passthrough ? t('without passed-through devices') : null, v.disks.some((d) => d.at) ? null : t('disk not found'),
-        net && v.state && !/shut off/i.test(v.state) ? t('is shut down on Unraid') : null].filter(Boolean);
+        net ? onUnraid(v.state && !/shut off/i.test(v.state), true) : null].filter(Boolean);
       return `<li><label class="check ur-item"><input type="checkbox" data-ur-vm="${i}"${v.disks.some((d) => d.at) ? ' checked' : ' disabled'}>
         <span><b>${esc(v.name)}</b><br><span class="muted small">${esc(notes.join(' · '))}</span></span></label></li>`;
     };
-    // The title of a list.
-    const head = (title, help) => `<div class="sub-head">${title} ${help ? hint(help) : ''}</div>`;
     // The first row of each list, like the head of a table: one box above the others that ticks all of them, and the count.
     const th = `<li class="ur-th"><label class="check ur-all"><input type="checkbox" data-ur-all><span>${t('Select all')}</span></label><span class="muted small" data-ur-count></span></li>`;
     const liveApps = r.apps.map((a, i) => [a, i]).filter(([a]) => a.installed);
     const oldApps = r.apps.map((a, i) => [a, i]).filter(([a]) => !a.installed);
-    body.innerHTML = `<div data-ur-form>
-      <p class="lead">${esc(t('Unraid server {name}', { name: r.name || '' }))}${r.version ? ` <span class="muted small">${esc(t('version {v}', { v: r.version }))}</span>` : ''}${net ? ` <span class="muted small">· ${esc(r.host)}</span>` : ''}</p>
-      ${r.warnings.map((w) => `<p class="small temp-warn">${esc(tr(w))}</p>`).join('')}
-      ${net ? '' : `<section class="pool-card plain ur-sec">
-        <label class="check"><input type="checkbox" data-ur-pool${poolDisks.some((d) => d.role === 'data') ? ' checked' : ''}> <b>${t('Take over the data disks as a pool')}</b>
-          ${hint(t('The data disks keep their files: nothing is copied or formatted. They become a pool with mixed disks. The parity disk is erased and gets new parity; until that first parity update is done (hours), the files aren\'t protected.'))}</label>
-        <div data-ur-poolbox>
-          <label class="fld"><span>${t('Pool name')}</span><input class="field" data-ur-poolname value="media" maxlength="32" autocomplete="off" spellcheck="false"></label>
-          <ul class="rows">${poolDisks.map((d) => `<li><div><div class="row-title">${esc(d.name)} · ${esc(bytes(d.size))} <span class="pill">${esc(t(ROLE_NAME[d.role] || d.role))}</span></div>
-              <div class="row-sub">${esc([d.model, kindOf(d), d.fs, d.used != null ? t('{size} used', { size: bytes(d.used) }) : null, (d.folders || []).slice(0, 6).join(', ')].filter(Boolean).join(' · '))}</div></div>
-            <div class="row-side"><select class="field sm" data-ur-role="${esc(d.name)}">
-              ${d.fs ? `<option value="data"${d.role === 'data' ? ' selected' : ''}>${t('Data', null, 'disk')}</option>` : ''}
-              ${d.fs ? '' : `<option value="parity"${d.role === 'parity' ? ' selected' : ''}>${t('Parity (erased)')}</option>`}
-              <option value=""${d.role === 'other' ? ' selected' : ''}>${t('Not used')}</option></select></div></li>`).join('')}</ul>
-        </div>
-        <p class="muted small" data-ur-nopool hidden>${t('The disks stay as they are. MajaOS only reads from them.')}</p>
-      </section>`}
-      ${r.shares.length ? `<section class="pool-card plain ur-sec" data-ur-shares data-ur-group>${head(t('Shared folders'), net ? t('Their files are copied over the network to the pool you choose. That can take hours for a large folder.') : t('They come along with the data disks. Files that were still on the cache are copied onto the pool.'))}
+    // The pages: [id, title in the steps, question, explanation, html].
+    const pages = [];
+    if (!net && poolDisks.length) pages.push(['disks', t('Disks'), t('Do the data disks come along?'),
+      t('The data disks keep their files: nothing is copied or formatted. They become a pool with mixed disks. The parity disk is erased and gets new parity; until that first parity update is done (hours), the files aren\'t protected.'),
+      `<label class="check ur-choice"><input type="checkbox" data-ur-pool${poolDisks.some((d) => d.role === 'data') ? ' checked' : ''}> <b>${t('Take over the data disks as a pool')}</b></label>
+      <div data-ur-poolbox>
+        <label class="fld"><span>${t('Pool name')}</span><input class="field" data-ur-poolname value="media" maxlength="32" autocomplete="off" spellcheck="false"></label>
+        <ul class="rows">${poolDisks.map((d) => `<li><div><div class="row-title">${esc(d.name)} · ${esc(bytes(d.size))} <span class="pill">${esc(t(ROLE_NAME[d.role] || d.role))}</span></div>
+            <div class="row-sub">${esc([d.model, kindOf(d), d.fs, d.used != null ? t('{size} used', { size: bytes(d.used) }) : null, (d.folders || []).slice(0, 6).join(', ')].filter(Boolean).join(' · '))}</div></div>
+          <div class="row-side"><select class="field sm" data-ur-role="${esc(d.name)}" aria-label="${esc(t('Role of {name}', { name: d.name }))}">
+            ${d.fs ? `<option value="data"${d.role === 'data' ? ' selected' : ''}>${t('Data', null, 'disk')}</option>` : ''}
+            ${d.fs ? '' : `<option value="parity"${d.role === 'parity' ? ' selected' : ''}>${t('Parity (erased)')}</option>`}
+            <option value=""${d.role === 'other' ? ' selected' : ''}>${t('Not used')}</option></select></div></li>`).join('')}</ul>
+      </div>
+      <p class="muted small" data-ur-nopool hidden>${t('The disks stay as they are. MajaOS only reads from them.')}</p>`]);
+    if (r.shares.length) pages.push(['shares', t('Shared folders'), t('Which shared folders come along?'),
+      net ? t('Their files are copied over the network to the pool you choose. That can take hours for a large folder.') : t('They come along with the data disks. Files that were still on the cache are copied onto the pool.'),
+      `<div data-ur-shares data-ur-group>
         ${net ? ((r.pools || []).length ? `<label class="fld"><span>${t('Copy to')}</span><select class="field" data-ur-target>${r.pools.map((p) => `<option value="${esc(p.name)}">${esc(p.name)} · ${esc(t('{size} free', { size: bytes(p.free) }))}</option>`).join('')}</select></label>`
-          : `<p class="small temp-warn">${t('Create a pool first to copy shared folders to.')}</p>`) : ''}
+          : `<p class="small temp-warn">${t('Create a pool first to copy shared folders to.')}</p>`) : `<p class="small temp-warn" data-ur-needpool hidden>${t('Shared folders come along with the data disks. Go back and tick the data disks to take them over.')}</p>`}
         <ul class="rows">${th}${r.shares.map((sh, i) => `<li><label class="check ur-item"><input type="checkbox" data-ur-share="${i}"${!net && sh.exported && (sh.onData.length || sh.onCache.length) ? ' checked' : ''}${net && !(r.pools || []).length ? ' disabled' : ''}>
           <span><b>${esc(sh.name)}</b>${sh.comment ? ` <span class="muted">${esc(sh.comment)}</span>` : ''}<br><span class="muted small">${esc([
             sh.exported ? (sh.guest ? t('everyone can read') : t('users: {list}', { list: Object.keys(sh.users).join(', ') || '–' })) : t('not shared on the network'),
-            sh.onCache.length ? t('partly on the cache') : null].filter(Boolean).join(' · '))}</span></span></label></li>`).join('')}</ul></section>` : ''}
-      ${r.users.length ? `<section class="pool-card plain ur-sec" data-ur-group>${head(t('Users'), t('Unraid doesn\'t give out its passwords: choose a new one for each user you take over (at least 8 characters).'))}
-        <ul class="rows">${th}${r.users.map((n, i) => `<li><label class="check ur-item"><input type="checkbox" data-ur-user="${i}" checked><span><b>${esc(n)}</b></span></label>
-          <div class="row-side"><input class="field sm" type="password" data-ur-pw="${i}" placeholder="${esc(t('New password'))}" autocomplete="new-password"></div></li>`).join('')}</ul></section>` : ''}
-      ${r.apps.length ? `<section class="pool-card plain ur-sec">
-        <div data-ur-group>${head(net ? t('Apps on Unraid') : t('Apps'), t('With app data, the app\'s folder (settings, database) is copied, so it continues where it was. Without, it starts empty with the same settings.'))}
-          ${r.apps.length > 8 ? `<input class="field" type="search" data-ur-filter placeholder="${esc(t('Search apps'))}" aria-label="${esc(t('Search apps'))}" autocomplete="off" spellcheck="false">` : ''}
-          ${liveApps.length ? `<ul class="rows">${th}${liveApps.map(([a, i]) => appRow(a, i)).join('')}</ul>` : `<p class="muted small">${t('No containers found on Unraid.')}</p>`}</div>
-        ${oldApps.length ? `<details class="ur-old"><summary>${esc(t('Old templates ({n})', { n: oldApps.length }))} <span class="muted small">${t('no container on Unraid anymore')}</span>
-            ${hint(t('Unraid keeps the template of every app you ever installed, also after you removed it. These have no container on Unraid anymore, so you probably don\'t need them.'))}</summary>
-          <div data-ur-group><ul class="rows">${th}${oldApps.map(([a, i]) => appRow(a, i)).join('')}</ul></div></details>` : ''}
-        <div data-ur-folders></div></section>` : ''}
-      ${r.vms.length ? `<section class="pool-card plain ur-sec" data-ur-group>${head(t('VMs'), t('The VM\'s disk is copied into the VM folder, with the same vCPUs, memory and firmware.'))}
-        <ul class="rows">${th}${r.vms.map(vmRow).join('')}</ul></section>` : ''}
+            sh.onCache.length ? t('partly on the cache') : null].filter(Boolean).join(' · '))}</span></span></label></li>`).join('')}</ul></div>`]);
+    if (r.users.length) pages.push(['users', t('Users'), t('Which users come along?'),
+      t('Unraid doesn\'t give out its passwords: choose a new one for each user you take over (at least 8 characters).'),
+      `<div data-ur-group><ul class="rows">${th}${r.users.map((n, i) => `<li><label class="check ur-item"><input type="checkbox" data-ur-user="${i}" checked><span><b>${esc(n)}</b></span></label>
+          <div class="row-side"><input class="field sm" type="password" data-ur-pw="${i}" placeholder="${esc(t('New password'))}" aria-label="${esc(t('New password for {name}', { name: n }))}" autocomplete="new-password"></div></li>`).join('')}</ul></div>`]);
+    if (r.apps.length) pages.push(['apps', t('Apps'), t('Which apps come along?'),
+      t('With app data, the app\'s folder (settings, database) is copied, so it continues where it was. Without, it starts empty with the same settings.'),
+      `${net ? urNote(t('A running app stops on Unraid while its data is copied. Once it runs here, its autostart on Unraid goes off, so it doesn\'t start twice. If taking it over fails, Unraid keeps it as it was.')) : ''}
+      <div data-ur-group>
+        ${r.apps.length > 8 ? `<input class="field" type="search" data-ur-filter placeholder="${esc(t('Search apps'))}" aria-label="${esc(t('Search apps'))}" autocomplete="off" spellcheck="false">` : ''}
+        ${liveApps.length ? `<ul class="rows">${th}${liveApps.map(([a, i]) => appRow(a, i)).join('')}</ul>` : `<p class="muted small">${t('No containers found on Unraid.')}</p>`}</div>
+      ${oldApps.length ? `<details class="ur-old"><summary>${esc(t('Old templates ({n})', { n: oldApps.length }))} <span class="muted small">${t('no container on Unraid anymore')}</span>
+          ${hint(t('Unraid keeps the template of every app you ever installed, also after you removed it. These have no container on Unraid anymore, so you probably don\'t need them.'))}</summary>
+        <div data-ur-group><ul class="rows">${th}${oldApps.map(([a, i]) => appRow(a, i)).join('')}</ul></div></details>` : ''}
+      <div data-ur-folders></div>`]);
+    if (r.vms.length) pages.push(['vms', t('VMs'), t('Which VMs come along?'),
+      t('The VM\'s disk is copied into the VM folder, with the same vCPUs, memory and firmware.'),
+      `${net ? urNote(t('A running VM is shut down on Unraid before its disk is copied. Once it exists here, its autostart on Unraid goes off.')) : ''}
+      <div data-ur-group><ul class="rows">${th}${r.vms.map(vmRow).join('')}</ul></div>`]);
+    pages.push(['review', t('Overview'), t('Check what will happen'), '', '<div data-ur-review></div>']);
+    const labels = [t('Connect'), ...pages.map((p) => p[1]), t('Move')];
+    const W = { page: 0 };
+    body.innerHTML = `<div class="wz ur-wz">
+      <div data-ur-steps></div>
+      <p class="ur-source muted small">${esc(t('Unraid server {name}', { name: r.name || '' }))}${r.version ? ' · ' + esc(t('version {v}', { v: r.version })) : ''}${net ? ' · ' + esc(r.host) : ''}</p>
+      ${r.warnings.map((w) => `<p class="small temp-warn">${esc(tr(w))}</p>`).join('')}
+      <div class="wz-body">${pages.map(([id, , q, help, html]) => `<section class="ur-page" data-ur-page="${id}" hidden>
+        <h3 class="wz-q">${esc(q)}</h3>${help ? `<p class="muted small ur-lead">${esc(help)}</p>` : ''}${html}</section>`).join('')}</div>
       <p class="form-error" role="alert"></p>
-      <div class="btn-row"><button class="btn primary" type="button" data-ur-go>${t('Next')}</button>${back}<button class="btn" type="button" data-ur-again>${t('Look again')}</button></div></div>
-      <div data-ur-review hidden></div>`;
+      <div class="btn-row wz-btns"><button class="btn" type="button" data-ur-prev></button><span class="grow"></span>
+        <span class="muted small" data-ur-picked></span><button class="btn primary" type="button" data-ur-next></button></div></div>`;
+    const err = $('.form-error', body);
     const usePool = () => { const c = $('[data-ur-pool]', body); return !!(c && c.checked); };
     const copied = () => (net ? $$('[data-ur-share]:checked', body).map((c) => r.shares[c.dataset.urShare].name) : []);
     // When the disks don't come along (or a share isn't copied): a folder for each share the chosen apps use.
     const drawFolders = () => {
-      if (!net) {
+      if (!net && $('[data-ur-poolbox]', body)) {
         $('[data-ur-poolbox]', body).hidden = !usePool();
         $('[data-ur-nopool]', body).hidden = usePool();
-        const sec = $('[data-ur-shares]', body);
-        if (sec) { sec.classList.toggle('muted', !usePool()); $$('[data-ur-share]', sec).forEach((c) => { c.disabled = !usePool(); }); }
+      }
+      const sec = $('[data-ur-shares]', body);
+      if (sec && !net) {
+        sec.classList.toggle('muted', !usePool());
+        $$('[data-ur-share]', sec).forEach((c) => { c.disabled = !usePool(); });
+        const need = $('[data-ur-needpool]', sec); if (need) need.hidden = usePool();
       }
       const box = $('[data-ur-folders]', body); if (!box) return;
       const need = usePool() ? [] : [...new Set($$('[data-ur-app]:checked', body).flatMap((c) => r.apps[c.dataset.urApp].shares))].filter((x) => !copied().includes(x));
@@ -4340,6 +4402,53 @@
       box.checked = !!can.length && ticked === can.length;
       box.indeterminate = ticked > 0 && ticked < can.length;
     });
+    const payloadOf = () => {
+      const roles = $$('[data-ur-role]', body).map((x) => [x.dataset.urRole, x.value]);
+      const pool = usePool() ? { name: $('[data-ur-poolname]', body).value.trim(), data: roles.filter(([, v]) => v === 'data').map(([n]) => n), parity: roles.filter(([, v]) => v === 'parity').map(([n]) => n) } : null;
+      return {
+        pool,
+        shares: usePool() || net ? $$('[data-ur-share]:checked', body).map((c) => r.shares[c.dataset.urShare].name) : [],
+        target: net && $('[data-ur-target]', body) ? $('[data-ur-target]', body).value : null,
+        users: $$('[data-ur-user]:checked', body).map((c) => ({ name: r.users[c.dataset.urUser], password: $(`[data-ur-pw="${c.dataset.urUser}"]`, body).value })),
+        apps: $$('[data-ur-app]:checked', body).map((c) => ({ file: r.apps[c.dataset.urApp].file, data: $(`[data-ur-appdata="${c.dataset.urApp}"]`, body).value === '1' })),
+        folders: Object.fromEntries($$('[data-ur-folder]', body).map((x) => [x.dataset.urFolder, x.value.trim()]).filter(([, v]) => v)),
+        vms: $$('[data-ur-vm]:checked', body).map((c) => r.vms[c.dataset.urVm].name),
+      };
+    };
+    // Why the page can't go on (null: it can). The overview is the last check: at least one thing.
+    const problem = (id) => {
+      const p = payloadOf();
+      if (id === 'disks' && p.pool && !p.pool.data.length) return t('Choose at least one data disk.');
+      if (id === 'users') {
+        const bad = p.users.find((u) => u.password.length < 8);
+        if (bad) return t('Choose a new password of at least 8 characters for {name}.', { name: bad.name });
+      }
+      if (id === 'review' && !p.pool && !p.shares.length && !p.users.length && !p.apps.length && !p.vms.length) return t('Choose at least one thing to take over.');
+      return null;
+    };
+    // What is ticked on this page, next to Next.
+    const pickedText = (id) => {
+      const n = (sel) => $$(sel + ':checked', body).length;
+      if (id === 'disks') return usePool() ? t('The data disks come along') : t('The disks stay as they are');
+      const k = (sel, one, many) => { const c = n(sel); return t(c === 1 ? one : many, { n: c }); };
+      if (id === 'shares') return k('[data-ur-share]', '{n} shared folder chosen', '{n} shared folders chosen');
+      if (id === 'users') return k('[data-ur-user]', '{n} user chosen', '{n} users chosen');
+      if (id === 'apps') return k('[data-ur-app]', '{n} app chosen', '{n} apps chosen');
+      if (id === 'vms') return k('[data-ur-vm]', '{n} VM chosen', '{n} VMs chosen');
+      return '';
+    };
+    const draw = () => {
+      const [id] = pages[W.page];
+      $('[data-ur-steps]', body).innerHTML = wzSteps(labels, W.page + 1);
+      $$('[data-ur-page]', body).forEach((s) => { s.hidden = s.dataset.urPage !== id; });
+      err.textContent = '';
+      const prev = $('[data-ur-prev]', body), next = $('[data-ur-next]', body);
+      prev.textContent = t('Back');
+      next.textContent = id === 'review' ? t('Start the move') : pages[W.page + 1] && pages[W.page + 1][0] === 'review' ? t('To the overview') : t('Next');
+      $('[data-ur-picked]', body).textContent = pickedText(id);
+      if (id === 'review') showReview(payloadOf()); else next.disabled = false;
+    };
+    const go = (to) => { W.page = to; draw(); const top = $('.wz-steps', body); if (top) top.scrollIntoView({ block: 'nearest' }); };
     // Before the listener below, which then redraws the counts and the folders.
     body.addEventListener('change', (e) => {
       const box = e.target.closest('[data-ur-all]'); if (!box) return;
@@ -4352,29 +4461,29 @@
       const old = $('.ur-old', body); if (old && q && $$('[data-ur-find]', old).some((li) => !li.hidden)) old.open = true;
       drawCounts();
     });
-    body.addEventListener('change', () => { drawFolders(); drawCounts(); });
-    drawFolders(); drawCounts();
-    $('[data-ur-go]', body).addEventListener('click', async () => {
-      const err = $('.form-error', body); err.textContent = '';
-      const roles = $$('[data-ur-role]', body).map((x) => [x.dataset.urRole, x.value]);
-      const pool = usePool() ? { name: $('[data-ur-poolname]', body).value.trim(), data: roles.filter(([, v]) => v === 'data').map(([n]) => n), parity: roles.filter(([, v]) => v === 'parity').map(([n]) => n) } : null;
-      const payload = {
-        pool,
-        shares: usePool() || net ? $$('[data-ur-share]:checked', body).map((c) => r.shares[c.dataset.urShare].name) : [],
-        target: net && $('[data-ur-target]', body) ? $('[data-ur-target]', body).value : null,
-        users: $$('[data-ur-user]:checked', body).map((c) => ({ name: r.users[c.dataset.urUser], password: $(`[data-ur-pw="${c.dataset.urUser}"]`, body).value })),
-        apps: $$('[data-ur-app]:checked', body).map((c) => ({ file: r.apps[c.dataset.urApp].file, data: $(`[data-ur-appdata="${c.dataset.urApp}"]`, body).value === '1' })),
-        folders: Object.fromEntries($$('[data-ur-folder]', body).map((x) => [x.dataset.urFolder, x.value.trim()]).filter(([, v]) => v)),
-        vms: $$('[data-ur-vm]:checked', body).map((c) => r.vms[c.dataset.urVm].name),
-      };
-      if (pool && !pool.data.length) { err.textContent = t('Choose at least one data disk.'); return; }
-      if (payload.users.some((u) => u.password.length < 8)) { err.textContent = t('Choose a new password of at least 8 characters for each user you take over.'); return; }
-      if (!pool && !payload.shares.length && !payload.users.length && !payload.apps.length && !payload.vms.length) { err.textContent = t('Choose at least one thing to take over.'); return; }
-      showReview(payload);
+    body.addEventListener('change', (e) => {
+      if (e.target.closest('[data-ur-review]')) return;
+      drawFolders(); drawCounts();
+      $('[data-ur-picked]', body).textContent = pickedText(pages[W.page][0]);
     });
-    // The overview before anything starts: every step in the order it runs, with what was ticked, and a second confirmation.
+    $('[data-ur-prev]', body).addEventListener('click', () => {
+      if (W.page) go(W.page - 1);
+      else if (net) unraidConnect(el, 'network', { host: r.host });
+      else toConnect('usb');
+    });
+    $('[data-ur-next]', body).addEventListener('click', async () => {
+      const [id] = pages[W.page];
+      const why = problem(id);
+      if (why) { err.textContent = why; return; }
+      if (id !== 'review') { go(W.page + 1); return; }
+      const start = $('[data-ur-next]', body);
+      start.disabled = true; start.textContent = t('Starting…');
+      try { await api.post('/api/unraid/migrate', payloadOf()); unraidProgress(body, { labels }); }
+      catch (ex) { err.textContent = tr(ex.message); start.disabled = false; start.textContent = t('Start the move'); }
+    });
+    // The overview before anything starts: every step in the order it runs, with what was ticked, and a confirmation.
     const showReview = (payload) => {
-      const form = $('[data-ur-form]', body), box = $('[data-ur-review]', body);
+      const box = $('[data-ur-review]', body), start = $('[data-ur-next]', body);
       const { pool } = payload;
       const li = (title, lines) => `<li><b>${esc(title)}</b>${lines.filter(Boolean).length ? `<ul class="ur-review-sub">${lines.filter(Boolean).map((x) => `<li>${x}</li>`).join('')}</ul>` : ''}</li>`;
       const warn = (x) => `<span class="temp-warn">${esc(x)}</span>`;
@@ -4394,12 +4503,12 @@
       if (payload.apps.length) steps.push(li(t('Apps ({n})', { n: payload.apps.length }), payload.apps.map((a) => {
         const x = appOf(a);
         return esc([x.name, a.data ? (x.dataSize != null ? t('with app data ({size})', { size: bytes(x.dataSize) }) : t('with app data')) : t('without app data'),
-          net && x.state === 'running' ? t('stops on Unraid') : null].filter(Boolean).join(' · '));
+          net && x.installed ? onUnraid(x.state === 'running') : null].filter(Boolean).join(' · '));
       }).concat(Object.keys(payload.folders).length ? [esc(t('Folders: {list}', { list: Object.entries(payload.folders).map(([k, v]) => `/mnt/user/${k} → ${v}`).join(', ') }))] : [])));
       if (payload.vms.length) steps.push(li(t('VMs ({n})', { n: payload.vms.length }), payload.vms.map((n) => {
         const v = vmOf(n);
         return esc([v.name, v.disks.length > 1 ? t('only the first disk') : null, v.passthrough ? t('without passed-through devices') : null,
-          vmOn(v) ? t('is shut down on Unraid') : null].filter(Boolean).join(' · '));
+          net ? onUnraid(vmOn(v), true) : null].filter(Boolean).join(' · '));
       })));
       const left = [
         r.shares.length && !payload.shares.length ? t('shared folders') : null,
@@ -4407,34 +4516,42 @@
         r.apps.length && !payload.apps.length ? t('apps') : null,
         r.vms.length && !payload.vms.length ? t('VMs') : null,
       ].filter(Boolean);
-      const onUnraid = net && (payload.apps.some((a) => appOf(a).state === 'running') || payload.vms.some((n) => vmOn(vmOf(n))));
-      box.innerHTML = `<p class="lead">${t('Check what will happen')}</p>
+      const touchesUnraid = net && (payload.apps.length || payload.vms.length);
+      const none = problem('review');
+      box.innerHTML = none ? `<p class="small temp-warn">${esc(none)}</p><p class="muted small">${t('Go back and tick what you want to take over.')}</p>` : `
         <section class="pool-card plain ur-sec"><div class="sub-head">${t('Steps, in this order')}</div><ol class="ur-review">${steps.join('')}</ol>
           ${!pool && !net ? `<p class="muted small">${t('The disks stay as they are. MajaOS only reads from them.')}</p>` : ''}
           ${left.length ? `<p class="muted small">${esc(t('Not taken over: {list}', { list: left.join(', ') }))}</p>` : ''}
-          ${onUnraid ? `<p class="small temp-warn">${t('Running apps and VMs you chose are stopped on Unraid while they are copied.')}</p>` : ''}
           <p class="muted small">${t('If one step fails, the others still run. You see the result of each step.')}</p></section>
-        <label class="check"><input type="checkbox" data-ur-ok> ${t('I checked this overview')}</label>
-        ${pool && pool.parity.length ? `<label class="check"><input type="checkbox" data-ur-erase> ${esc(t('I understand that {list} will be erased', { list: pool.parity.join(', ') }))}</label>` : ''}
-        <p class="form-error" role="alert"></p>
-        <div class="btn-row"><button class="btn primary" type="button" data-ur-start disabled>${t('Start the move')}</button><button class="btn" type="button" data-ur-edit>${t('Change choices')}</button></div>`;
-      form.hidden = true; box.hidden = false;
-      box.scrollIntoView({ block: 'start' });
-      const start = $('[data-ur-start]', box);
-      box.onchange = () => { start.disabled = !$$('[data-ur-ok], [data-ur-erase]', box).every((c) => c.checked); };
-      $('[data-ur-edit]', box).addEventListener('click', () => { box.hidden = true; box.innerHTML = ''; form.hidden = false; });
-      start.addEventListener('click', async () => {
-        const err = $('.form-error', box); err.textContent = '';
-        start.disabled = true; start.textContent = t('Starting…');
-        try { await api.post('/api/unraid/migrate', payload); unraidProgress(body); }
-        catch (ex) { err.textContent = ex.message; start.disabled = false; start.textContent = t('Start the move'); }
-      });
+        ${touchesUnraid ? urNote(t('Running apps and VMs you chose are stopped there while they are copied. Once each one runs here, its autostart on Unraid goes off. Your files on Unraid stay.')) : ''}
+        <label class="check wz-confirm"><input type="checkbox" data-ur-ok> <span>${t('I checked this overview')}</span></label>
+        ${pool && pool.parity.length ? `<label class="check wz-confirm"><input type="checkbox" data-ur-erase> <span>${esc(t('I understand that {list} will be erased', { list: pool.parity.join(', ') }))}</span></label>` : ''}`;
+      const ready = () => !none && $$('[data-ur-ok], [data-ur-erase]', box).every((c) => c.checked);
+      start.disabled = !ready();
+      box.onchange = () => { start.disabled = !ready(); };
     };
+    drawFolders(); drawCounts(); draw();
+  }
+  // A note on what happens on Unraid, in the colour of explanations.
+  const urNote = (text) => `<div class="explain ur-note" role="note"><span class="explain-ico" aria-hidden="true">i</span><div><span class="explain-label">${t('On Unraid')}</span><p>${esc(text)}</p></div></div>`;
+  // What happened on Unraid to an app or VM that came along over the network (stopped, autostart off), as small pills.
+  function unraidNotes(x) {
+    const u = x.unraid; if (!u) return '';
+    const vm = String(x.id || '').startsWith('vm:');
+    const out = [];
+    if (u.restarted === true) out.push(['ok', t('Started again on Unraid')]);
+    else if (u.restarted === false) out.push(['warn', t('Still stopped on Unraid')]);
+    else if (u.stopped === true) out.push(['ok', vm ? t('Shut down on Unraid') : t('Stopped on Unraid')]);
+    if (u.stopped === false) out.push(['warn', t('Still running on Unraid')]);
+    if (u.autostart === 'off') out.push(['ok', t('Autostart off on Unraid')]);
+    if (u.autostart === 'failed') out.push(['warn', t('Autostart still on on Unraid')]);
+    return out.length ? `<span class="ur-chips">${out.map(([cls, text]) => `<span class="pill ${cls}">${esc(text)}</span>`).join('')}</span>` : '';
   }
   // The job: each step with its state, failures with their reason, the log behind Details (it stays open or closed as
   // the user left it while the steps update). own: opened from the header pill, so Close instead of Back.
-  async function unraidProgress(body, { own = false } = {}) {
-    body.innerHTML = '<div class="pool-progress" role="status" aria-live="polite"></div><div class="btn-row" data-ur-btns></div>';
+  async function unraidProgress(body, { own = false, labels = null } = {}) {
+    const outline = labels || UR_OUTLINE();
+    body.innerHTML = `<div class="wz ur-wz">${wzSteps(outline, outline.length - 1)}<div class="pool-progress" role="status" aria-live="polite"></div><div class="btn-row wz-btns" data-ur-btns></div></div>`;
     const box = $('.pool-progress', body);
     let logOpen = null; // null = the user didn't touch it yet
     box.addEventListener('toggle', (e) => { if (e.target.matches && e.target.matches('details.job-log') && e.isTrusted !== false && box.dataset.drawing !== '1') logOpen = e.target.open; }, true);
@@ -4453,15 +4570,25 @@
       const stick = !pre || pre.scrollTop + pre.clientHeight >= pre.scrollHeight - 8, top = pre ? pre.scrollTop : 0;
       const open = logOpen != null ? logOpen : !!(p.done && !p.ok);
       box.dataset.drawing = '1';
+      // On Unraid: what was stopped and whose autostart went off (only over the network), and what still needs a hand.
+      const onU = steps.filter((x) => x.unraid);
+      const offU = onU.filter((x) => x.unraid.autostart === 'off'), stillU = onU.filter((x) => x.unraid.autostart === 'failed' || x.unraid.stopped === false);
+      const backU = onU.filter((x) => x.unraid.restarted === true), downU = onU.filter((x) => x.unraid.restarted === false);
+      const unraidCard = p.done && onU.length ? `<section class="pool-card plain ur-sec ur-unraid"><div class="sub-head">${t('On Unraid')}</div>
+          ${offU.length ? `<p class="small temp-ok">${esc(t(offU.length === 1 ? '{n} app or VM no longer starts by itself on Unraid: {list}.' : '{n} apps and VMs no longer start by themselves on Unraid: {list}.', { n: offU.length, list: offU.map((x) => x.name).join(', ') }))}</p>` : ''}
+          ${stillU.length ? `<p class="small temp-warn">${esc(t('Check these on Unraid yourself (stop them and turn their autostart off): {list}.', { list: stillU.map((x) => x.name).join(', ') }))}</p>` : ''}
+          ${backU.length ? `<p class="small">${esc(t('Taking these over failed, so they run on Unraid again as before: {list}.', { list: backU.map((x) => x.name).join(', ') }))}</p>` : ''}
+          ${downU.length ? `<p class="small temp-warn">${esc(t('Taking these over failed and they could not be started on Unraid again. Start them there yourself: {list}.', { list: downU.map((x) => x.name).join(', ') }))}</p>` : ''}
+          <p class="muted small">${t('Your files on Unraid stay. Turn the Unraid server off once you checked everything here.')}</p></section>` : '';
       box.innerHTML = `${p.done ? `<div class="ur-done ${p.ok ? 'ok' : 'bad'}">
           <span class="ur-done-ico" aria-hidden="true"><svg viewBox="0 0 24 24">${p.ok ? '<path d="m6 12.5 4 4 8-9"/>' : '<path d="M12 7v6M12 16.5v.5"/>'}</svg></span>
           <div><b>${p.ok ? t('The migration is done.') : t('The migration is done, but not everything worked.')}</b>
-          <div class="small">${esc(t('{done} of {total} steps worked.', { done: worked, total: steps.length }))}${failed ? ' ' + esc(t('The steps in red show what went wrong.')) : ''}</div></div></div>` : ''}
+          <div class="small">${esc(t('{done} of {total} steps worked.', { done: worked, total: steps.length }))}${failed ? ' ' + esc(t('The steps in red show what went wrong.')) : ''}</div></div></div>${unraidCard}` : ''}
         <div class="pp-head"><b>${esc(head)}</b><span class="muted">${nf0.format(pct)}%</span></div>
         <div class="usage-bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${pct}"><span class="${p.done && !p.ok ? 'bad' : ''}" style="width:${pct}%"></span></div>
         <ol class="pp-steps">${steps.map((x) => `<li class="${esc(x.state)}"><span class="pp-dot" aria-hidden="true"></span>${esc(t(x.label, { name: x.name }))}
           ${x.state === 'running' && x.percent ? ` <span class="muted small">${nf0.format(x.percent)}%</span>` : ''}${x.secs >= 5 ? ` <span class="muted small">${esc(elapsed(x.secs))}</span>` : ''}
-          ${x.error ? `<br><span class="small temp-bad">${esc(tr(x.error))}</span>` : ''}</li>`).join('')}</ol>
+          ${unraidNotes(x)}${x.error ? `<br><span class="small temp-bad">${esc(tr(x.error))}</span>` : ''}</li>`).join('')}</ol>
         ${(p.lines || []).length ? `<details class="job-log"${open ? ' open' : ''}><summary>${t('Details')}</summary><pre>${esc(p.lines.map((l) => tr(l)).join('\n'))}</pre></details>` : ''}
         ${p.done ? '' : `<p class="muted small">${t('You can close this window. The migration goes on, and the pill at the top shows how far it is.')}</p>`}`;
       const npre = $('details.job-log pre', box);
@@ -4470,9 +4597,13 @@
       if (p.done) {
         migrationSeen(p.started);
         const btns = $('[data-ur-btns]', body);
-        btns.innerHTML = own ? `<button class="btn primary" type="button" data-ur-close>${t('Close')}</button>` : `<button class="btn primary" type="button" data-ur-back>${t('Back')}</button>`;
-        const c = $('[data-ur-close]', btns);
-        if (c) c.addEventListener('click', () => { api.post('/api/unraid/close').catch(() => {}); win.close(); });
+        // In the wizard's window: Close; in Settings → Migration: back to the start of that page.
+        const inWin = own || !!body.closest('#winBody');
+        btns.innerHTML = `<span class="grow"></span><button class="btn primary" type="button" data-ur-close>${inWin ? t('Close') : t('Done')}</button>`;
+        $('[data-ur-close]', btns).addEventListener('click', () => {
+          api.post('/api/unraid/close').catch(() => {});
+          if (inWin) win.close(); else migrationPane(body);
+        });
         loadOverview().catch(() => {}); loadApps().catch(() => {});
         return;
       }
