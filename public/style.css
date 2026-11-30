@@ -2503,3 +2503,7 @@ html[data-experience="beginner"] .hint:hover, html[data-experience="beginner"] .
 .set-adv-toggle[aria-expanded="true"] svg { transform: rotate(90deg); }
 html[data-experience="beginner"] .set-adv-toggle { display: flex; }
 html[data-experience="beginner"] #setTabs:not(.show-adv) a[data-adv]:not([aria-selected="true"]) { display: none; }
+
+/* A missing disk's bay: which disk is in it now (mountBays renderPanel) */
+.dp-here { list-style: none; padding: 0; margin: 8px 0 12px; display: grid; gap: 6px; }
+.dp-here li { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; }

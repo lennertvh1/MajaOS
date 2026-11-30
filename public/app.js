@@ -3059,7 +3059,9 @@
     const place = (key, bay) => {
       const from = bayOf(key), occupant = cfg.slots[bay];
       if (from === String(bay)) return;
-      if (from) { if (occupant) cfg.slots[from] = occupant; else delete cfg.slots[from]; } // swap with the disk that was already there
+      // Swap with the disk that was already there; a disk that is no longer in the server is forgotten instead (the moved
+      // disk took its place), so it doesn't turn up in the bay this one came from.
+      if (from) { if (occupant && byKey.has(occupant.key)) cfg.slots[from] = occupant; else delete cfg.slots[from]; }
       const d = byKey.get(key);
       cfg.slots[bay] = { key, label: d ? diskLabel(d) : (occupant && occupant.key === key ? occupant.label : '') };
       picked = null; save(); draw();
@@ -3087,8 +3089,15 @@
       const d = byKey.get(sel.key), bayNo = bayOf(sel.key);
       if (!d) {
         const slot = cfg.slots[bayNo];
-        box.innerHTML = `<h4>${esc(slotName(bayNo))}: ${t('disk missing')}</h4><p class="small">${esc(slot ? slot.label : '')}</p>
-          <p class="small muted">${t('This disk was in this bay, but the server can no longer find it. Is it broken or unplugged? Put in a new one and drag it to this bay.')}</p>`;
+        // Which disk sits here now: one of the disks the server has (also one drawn in another bay), or none.
+        const kindOk = (x) => (String(bayNo)[0] === 'm' ? x.transport === 'nvme' : String(bayNo)[0] === 's' ? x.transport !== 'nvme' && !x.rotational : x.transport !== 'nvme');
+        const cands = s.disks.filter((x) => x.transport !== 'usb' && kindOk(x)).sort((a, b) => (bayOf(a.key) ? 1 : 0) - (bayOf(b.key) ? 1 : 0));
+        box.innerHTML = `<div class="dp-head"><div><h4>${esc(slotName(bayNo))}: ${t('disk missing')}</h4><p class="small muted">${esc(slot ? slot.label : '')}</p></div>
+          <button class="cf-del" type="button" data-dp-close aria-label="${t('Close')}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div>
+          <p class="small muted">${t('This disk was in this bay, but the server can no longer find it. Is it broken or unplugged? Which disk is in this bay now?')}</p>
+          ${cands.length ? `<ul class="dp-here">${cands.map((x) => { const b = bayOf(x.key);
+            return `<li><button class="btn sm" type="button" data-dp-here="${esc(x.key)}">${esc(x.name)}</button> <span class="small muted">${esc(diskLabel(x))}${b ? ' · ' + esc(t('now drawn in {bay}', { bay: slotName(b) })) : ''}</span></li>`; }).join('')}</ul>` : ''}
+          <button class="btn sm" type="button" data-dp-forget>${t('No disk: leave this bay empty')}</button>`;
         return;
       }
       const head = `<div class="dp-head"><div><h4>${esc(d.name)}${bayNo ? ` <span class="muted">· ${esc(slotName(bayNo))}</span>` : ''}</h4>
@@ -3302,6 +3311,10 @@
       }
       if (!edit) {
         if (e.target.closest('[data-dp-close]')) { sel = null; draw(); return; }
+        // A missing disk's bay: put a disk the server has in it, or forget the missing one (the drawing only; no pool changes).
+        const here = e.target.closest('[data-dp-here]');
+        if (here && sel) { const b = bayOf(sel.key); if (b) { const key = here.dataset.dpHere; sel = null; place(key, b); selectDisk(key); } return; }
+        if (e.target.closest('[data-dp-forget]') && sel) { const key = sel.key; sel = null; unplace(key); return; }
         if (e.target.closest('[data-dp-retry]')) { loadDisk(); return; }
         if (e.target.closest('[data-dp-wake]')) { loadDisk(true); return; }
         const tb = e.target.closest('[data-dp-test]');

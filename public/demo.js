@@ -2829,6 +2829,8 @@
   // Disk bays: 8 bays (the four HDDs of tank, three free disks, one empty; all healthy), 2 M.2 slots with the NVMes of fast and 2 slots of 2.5" (one SSD).
   let bays = { count: 8, columns: 8, m2: 2, ssd: 2, slots: Object.fromEntries([['sda', 1], ['sdb', 2], ['sdc', 3], ['sdd', 4], ['sde', 5], ['sdf', 6], ['sdg', 7],
     ['nvme0n1', 'm1'], ['nvme1n1', 'm2'], ['sdi', 's1']].map(([n, id]) => [id, { key: 's:DEMO' + n.toUpperCase(), label: 'DEMO' + n.toUpperCase() }])) };
+  // /?bays=gone: a disk that was pulled from bay 8 (its bay shows "Disk missing" with the disks that could be in it now).
+  try { if (new URLSearchParams(location.search).get('bays') === 'gone') bays.slots[8] = { key: 's:WD-GONE', label: 'WDC WD20EFRX · WD-GONE' }; } catch (e) { /* no location */ }
   function demoAlerts() {
     const bayName = (id) => { const m = String(id).match(/^([ms]?)(\d+)$/); if (!m) return String(id); if (m[1] === 'm') return 'M.2 ' + m[2]; if (m[1] === 's') return '2.5" ' + m[2]; return m[2]; };
     const present = new Set(disks.map((d) => d.key));

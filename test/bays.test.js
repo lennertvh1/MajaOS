@@ -123,3 +123,44 @@ test('bays: own start numbers per group (the N5 cage on the left is 9–12)', ()
   const bad = validateBays({ count: 12, columns: 1, groups: [{ ...groups[0], start: 5 }, groups[1]], slots: {} });
   assert.deepEqual(bad.groups.map((g) => g.start), [undefined, undefined]);
 });
+
+test('the drawing follows the port behind each bay: moved disks, swapped disks and a new disk in place of a pulled one', () => {
+  const hdd = (name, serial, port) => ({ name, serial, model: 'WDC', rotational: true, transport: 'sata', port });
+  const P = (n) => 'pci-0000:02:00.1-ata-' + n;
+  // First reading: the drawing teaches each bay its port.
+  let r = bays.placeNew({ count: 8, columns: 8, slots: { 1: { key: 's:A' }, 2: { key: 's:B' } }, known: ['s:A', 's:B'] },
+    [hdd('sda', 'A', P(1)), hdd('sdb', 'B', P(2))]);
+  assert.deepEqual(r.cfg.ports, { 1: P(1), 2: P(2) });
+  // A is pulled from bay 1 and C goes in on the same port: C is drawn in bay 1, A is forgotten there.
+  r = bays.placeNew(r.cfg, [hdd('sdc', 'C', P(1)), hdd('sdb', 'B', P(2))]);
+  assert.equal(r.cfg.slots[1].key, 's:C');
+  assert.equal(Object.values(r.cfg.slots).filter((v) => v.key === 's:A').length, 0);
+  // B and C swap bays: the drawing swaps with them.
+  r = bays.placeNew(r.cfg, [hdd('sdc', 'C', P(2)), hdd('sdb', 'B', P(1))]);
+  assert.equal(r.cfg.slots[1].key, 's:B');
+  assert.equal(r.cfg.slots[2].key, 's:C');
+  // C moves to bay 5, whose port isn't known yet: it stays drawn where it was (the user drags it once).
+  r = bays.placeNew(r.cfg, [hdd('sdc', 'C', P(5)), hdd('sdb', 'B', P(1))]);
+  assert.equal(r.cfg.slots[2].key, 's:C');
+  assert.equal(r.cfg.ports[2], P(5)); // learned from where it is drawn: wrong until the user corrects it
+});
+
+test('dragging a disk by hand makes its bays forget their port, so the next reading learns the right one', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'bays-'));
+  const file = path.join(dir, 'bays.json');
+  const P = (n) => 'pci-0000:02:00.1-ata-' + n;
+  const before = { count: 8, columns: 8, slots: { 2: { key: 's:C' }, 1: { key: 's:B' } }, ports: { 1: P(1), 2: P(5) }, known: ['s:B', 's:C'] };
+  fs.writeFileSync(file, JSON.stringify(before));
+  const old = process.env.DATA_DIR;
+  delete require.cache[require.resolve('../lib/bays')];
+  process.env.DATA_DIR = dir;
+  const fresh = require('../lib/bays');
+  const saved = fresh.saveBays({ count: 8, columns: 8, slots: { 5: { key: 's:C' }, 1: { key: 's:B' } } });
+  assert.deepEqual(saved.ports, { 1: P(1) });
+  const r = fresh.placeNew(saved, [{ name: 'sdc', serial: 'C', rotational: true, transport: 'sata', port: P(5) }, { name: 'sdb', serial: 'B', rotational: true, transport: 'sata', port: P(1) }]);
+  assert.equal(r.cfg.slots[5].key, 's:C');
+  assert.equal(r.cfg.ports[5], P(5));
+  if (old == null) delete process.env.DATA_DIR; else process.env.DATA_DIR = old;
+  delete require.cache[require.resolve('../lib/bays')];
+  fs.rmSync(dir, { recursive: true, force: true });
+});
