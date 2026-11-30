@@ -479,9 +479,9 @@
     $('#storeFreeLabel').textContent = t('free');
     const bar = $('#storeBar'); bar.style.width = pct.toFixed(1) + '%'; bar.className = level(pct, 80, 92);
     // While rebuilding, the bar under the widget (rebuildRow) shows it; this line keeps the space used.
-    const fix = s.repair && s.repair.state !== 'rebuilding' ? repairLine(s.repair) : '';
+    const fix = s.repair && s.repair.state !== 'rebuilding' && s.repair.state !== 'expanding' ? repairLine(s.repair) : '';
     $('#storeLine').textContent = fix || t(s.pools > 1 ? '{used} of {total} used in {n} pools' : '{used} of {total} used', { used: bytes(s.used), total: bytes(s.total), n: s.pools });
-    const [label, cls] = s.repair && s.repair.state === 'rebuilding' ? [t('Rebuilding'), 'warn'] : poolHealth(s.health);
+    const [label, cls] = s.repair && s.repair.state === 'rebuilding' ? [t('Rebuilding'), 'warn'] : s.repair && s.repair.state === 'expanding' ? [t('Growing'), 'warn'] : poolHealth(s.health);
     st.textContent = label; st.className = 'pill ' + cls;
     // With more than one pool: each pool with its own bar, free space and capacity.
     const poolsEl = $('#storePools'), list = (s.list || []).filter((p) => p && p.total);
@@ -535,10 +535,10 @@
   const smartResult = (x) => { const [k, cls] = SMART_RESULT[x.result] || ['Finished', '']; return [t(k), cls]; };
   // A rebuild after a disk was replaced: a line with a bar at the top of the same list, until ZFS is done.
   function rebuildRow(r) {
-    if (!r || r.state !== 'rebuilding') return '';
+    if (!r || (r.state !== 'rebuilding' && r.state !== 'expanding')) return '';
     const pct = Math.max(0, Math.min(100, r.progress || 0));
-    const where = r.bay ? t('New disk in bay {bay}', { bay: r.bay }) : r.disk || '';
-    return `<li class="smart-test"><span class="smart-k">${esc(t('Rebuilding {pool}', { pool: r.pool }))} <span class="muted">${esc(where)}</span></span><b>${esc(nf0.format(pct) + '%')}</b>
+    const where = r.state === 'expanding' ? t('New disk') : r.bay ? t('New disk in bay {bay}', { bay: r.bay }) : r.disk || '';
+    return `<li class="smart-test"><span class="smart-k">${esc(t(r.state === 'expanding' ? 'Growing {pool}' : 'Rebuilding {pool}', { pool: r.pool }))} <span class="muted">${esc(where)}</span></span><b>${esc(nf0.format(pct) + '%')}</b>
       <span class="bar"><span style="width:${Math.max(2, pct).toFixed(0)}%"></span></span>${r.left ? `<span class="muted smart-left">${esc(t('{time} left', { time: duration(r.left) }))}</span>` : ''}</li>`;
   }
   function renderSmartTests() {
@@ -573,6 +573,11 @@
     if (!r) return '';
     if (r.state === 'rebuilding') {
       const bits = [t('Rebuilding {pool}: {pct}%', { pool: r.pool, pct: nf0.format(r.progress || 0) })];
+      if (r.left) bits.push(t('{time} left', { time: duration(r.left) }));
+      return bits.join(' · ');
+    }
+    if (r.state === 'expanding') {
+      const bits = [t('Spreading the data of {pool} over the new disk: {pct}%', { pool: r.pool, pct: nf0.format(r.progress || 0) })];
       if (r.left) bits.push(t('{time} left', { time: duration(r.left) }));
       return bits.join(' · ');
     }
@@ -4762,6 +4767,27 @@
       await new Promise((x) => setTimeout(x, 1500));
     }
   }
+  // The pill in the header while ZFS rebuilds a pool or spreads its data over a new disk, and while a new disk waits for
+  // Start rebuild (Settings → Storage → Rebuild automatically is off). From /api/overview (every 5 s); a click opens Storage.
+  function renderRepairPill() {
+    const pill = $('#repairPill'); if (!pill) return;
+    const r = !isUserRole() && S.overview && S.overview.storage && S.overview.storage.repair;
+    const show = r && ['rebuilding', 'expanding', 'ready'].includes(r.state);
+    pill.hidden = !show;
+    pill.classList.remove('running', 'ready');
+    if (!show) return;
+    const pct = nf0.format(Math.max(0, Math.min(100, r.progress || 0)));
+    const text = r.state === 'ready' ? t('New disk for {pool}', { pool: r.pool })
+      : t(r.state === 'expanding' ? 'Growing {pool}: {pct}%' : 'Rebuilding {pool}: {pct}%', { pool: r.pool, pct });
+    pill.classList.add(r.state === 'ready' ? 'ready' : 'running');
+    $('#repairPillText').textContent = text;
+    $('#repairPillShort').textContent = r.state === 'ready' ? '' : pct + '%'; // narrow header: only the icon and the percentage
+    const tip = r.state === 'ready' ? t('Open storage to start the rebuild') : [repairLine(r), t('Open storage')].filter(Boolean).join(' · ');
+    pill.title = tip;
+    pill.setAttribute('aria-label', text + ' – ' + tip);
+  }
+  $('#repairPill').addEventListener('click', () => storageWindow());
+
   // The pill in the header while a migration runs, and once it is done until its result was seen; a click opens it.
   let migTimer = null;
   const MIG_SEEN = 'tb-migration-seen';
@@ -11388,7 +11414,7 @@ sudo ./install.sh</pre></div>`}` : '') +
   }
 
   /* ------------------------------------------------------------ loading */
-  async function loadOverview() { S.overview = await api.get('/api/overview'); renderOverview(); renderSmartTests(); renderMobileHome(); diskEventToasts(S.overview.diskEvents); smartTestToasts(S.overview.smartTests); }
+  async function loadOverview() { S.overview = await api.get('/api/overview'); renderOverview(); renderSmartTests(); renderRepairPill(); renderMobileHome(); diskEventToasts(S.overview.diskEvents); smartTestToasts(S.overview.smartTests); }
   // The UPS's power in watts; "≈" when it is estimated from the VA (UPSes like the Eaton Ellipse ECO report no watts); '' when unknown.
   const upsWatts = (u) => (u.power != null ? (u.powerEstimated ? '≈ ' : '') + nf0.format(u.power) + ' W' : '');
   // Time left on the UPS battery: "31 min", "1 h 5 min".

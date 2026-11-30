@@ -2135,7 +2135,14 @@ h2 .hint, h3 .hint { margin-left: 8px; }
 .top-pill[hidden] { display: none; }
 .top-pill svg { width: 1.15em; height: 1.15em; flex: none; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
 .top-pill:hover { background: var(--glass-hover); color: var(--text); }
-@container (max-width: 900px) { .top-pill > span { display: none; } .top-pill { padding: 0.38em 0.5em; } }
+@container (max-width: 900px) { .top-pill > span { display: none; } .top-pill { padding: 0.38em 0.5em; } .top-pill > .pill-short:not(:empty) { display: inline; } }
+.top-pill > .pill-short { display: none; font-weight: 600; }
+/* Rebuilding or growing a pool (#repairPill): orange while ZFS works, accent while a new disk waits for Start rebuild */
+.repair-pill.running { color: var(--warn); border-color: color-mix(in srgb, var(--warn) 45%, var(--glass-line)); }
+.repair-pill.running svg { animation: repair-pulse 1.6s ease-in-out infinite; }
+.repair-pill.ready { color: var(--accent); border-color: color-mix(in srgb, var(--accent) 45%, var(--glass-line)); }
+@keyframes repair-pulse { 50% { opacity: 0.45; } }
+@media (prefers-reduced-motion: reduce) { .repair-pill.running svg { animation: none; } }
 /* A shared folder the app user can't write in (Shared folders) */
 .share-warn { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin-top: 8px; }
 .share-warn .notice { margin: 0; flex: 1 1 260px; font-size: 13px; padding: 9px 12px; }

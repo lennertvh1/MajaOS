@@ -2,6 +2,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { planReplace, repairView } = require('../lib/replace');
+const { parseZpoolStatus } = require('../lib/storage');
 
 const disk = (path, state) => ({ path, disk: path.replace(/^\/dev\//, ''), role: 'data', state, vdev: 'raidz1', errors: 0 });
 
@@ -51,4 +52,26 @@ test('a disk that is still there but faulted asks to be replaced, it is not eras
   assert.equal(plan.replace.length, 0);
   assert.equal(plan.failing[0].disk, 'sdb');
   assert.equal(repairView(status, plan).state, 'failing');
+});
+
+test('a RAID-Z pool that spreads its data over a new disk shows as growing', () => {
+  const status = parseZpoolStatus(`  pool: tank
+ state: ONLINE
+expand: expansion of raidz1-0 in progress since Mon Nov 30 18:00:00 2026
+\t300G / 1.2T copied at 200M/s, 25.00% done, 01:15:00 to go
+config:
+
+\tNAME        STATE     READ WRITE CKSUM
+\ttank        ONLINE       0     0     0
+\t  raidz1-0  ONLINE       0     0     0
+\t    /dev/sda1  ONLINE       0     0     0
+\t    /dev/sdb1  ONLINE       0     0     0
+
+errors: No known data errors
+`);
+  const view = repairView(status, { replace: [], waiting: [], failing: [] });
+  assert.equal(view.state, 'expanding');
+  assert.equal(view.pool, 'tank');
+  assert.equal(view.progress, 25);
+  assert.equal(view.left, 75 * 60);
 });

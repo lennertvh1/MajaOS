@@ -2851,9 +2851,21 @@
     bays = { count, columns, orient, model, ...(groups ? { groups, groupsDir } : {}), m2, ssd, slots };
     return copy(bays);
   }
+  // /?rebuild=1 shows a pool that ZFS is rebuilding (lib/replace.js repairView), /?rebuild=ready a new disk that waits
+  // for Start rebuild, /?rebuild=grow a RAID-Z pool that spreads its data over a new disk.
+  const rebuildQ = (() => { try { return new URLSearchParams(location.search).get('rebuild'); } catch (e) { return null; } })();
+  const rebuildStart = Date.now();
+  function demoRepair() {
+    if (!rebuildQ) return null;
+    if (rebuildQ === 'ready') return { state: 'ready', pool: 'tank', bay: '2', disk: 'sdb', newDisk: 'sde', progress: null };
+    const pct = Math.min(99.9, 12 + (Date.now() - rebuildStart) / 4000);
+    const left = Math.round((100 - pct) * 60);
+    return rebuildQ === 'grow' ? { state: 'expanding', pool: 'tank', progress: pct, left, bay: null, disk: null }
+      : { state: 'rebuilding', pool: 'tank', progress: pct, left, bay: '2', disk: 'sdb' };
+  }
   function storageSummary() {
     const total = pools.reduce((s, p) => s + p.total, 0), used = pools.reduce((s, p) => s + p.used, 0);
-    return { health: 'ONLINE', total, used, free: total - used, pools: pools.length, list: pools.map((p) => ({ name: p.name, health: p.health, used: p.used, total: p.total })), alerts: demoAlerts() };
+    return { health: rebuildQ && rebuildQ !== 'grow' ? 'DEGRADED' : 'ONLINE', total, used, free: total - used, pools: pools.length, list: pools.map((p) => ({ name: p.name, health: p.health, used: p.used, total: p.total })), alerts: demoAlerts(), repair: demoRepair() };
   }
 
   /* ---- AI */
