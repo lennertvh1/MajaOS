@@ -54,6 +54,7 @@
 
   /* ---- settings: language, about and network */
   const demoSecurity = { terminal: true, terminalPassword: true, ssh: false, mcp: true, https: true };
+  let demoAutoRebuild = false; // Settings → Storage → Rebuild automatically (lib/replace.js)
   const demoSshState = () => ({ installed: true, enabled: !!demoSecurity.ssh, active: !!demoSecurity.ssh });
   /* ---- welcome wizard: remembered per browser whether it is finished */
   const onb = { passwordChanged: null };
@@ -3299,7 +3300,7 @@
       return { running, lines: copy(lines), last: (j.history || [])[0] || null };
     }
     if (path === '/api/storage-paths/migration') return { migration: spMigration() };
-    if (path === '/api/settings') return { language: demoLang(), clock: demoClock(), experience: demoExperience(), port: demoWebPort(), ...demoSecurity, sshState: demoSshState() };
+    if (path === '/api/settings') return { language: demoLang(), clock: demoClock(), experience: demoExperience(), port: demoWebPort(), ...demoSecurity, autoRebuild: demoAutoRebuild, sshState: demoSshState() };
     // HTTPS with the server's own certificate (lib/tls.js). The demo has none to download.
     if (path === '/api/tls') {
       return { enabled: demoSecurity.https !== false, port: demoSecurity.https !== false ? 443 : 0, listening: demoSecurity.https !== false, kind: 'own',
@@ -3591,6 +3592,9 @@
       if (body.updateChannel != null) { if (!['stable', 'beta', 'dev'].includes(body.updateChannel)) throw err('Choose stable, beta or development.'); upd.channel = body.updateChannel; }
       return { language: demoLang(), clock: demoClock(), ...demoSecurity, updateCheck: upd.auto, updateChannel: upd.channel };
     }
+    if (path === '/api/settings' && body.autoRebuild != null) { demoAutoRebuild = !!body.autoRebuild; return { language: demoLang(), clock: demoClock(), ...demoSecurity, autoRebuild: demoAutoRebuild }; }
+    // Like lib/replace.js startRebuild: the demo has no missing disk.
+    if (path === '/api/storage/rebuild') throw err('There is no new disk to rebuild this pool with.', 409);
     if (path === '/api/settings' && body.port != null) {
       const n = Number(body.port);
       if (!Number.isInteger(n) || n < 1 || n > 65535) throw err('Choose a port from 1 to 65535.');

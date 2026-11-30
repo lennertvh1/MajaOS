@@ -577,9 +577,11 @@
       return bits.join(' · ');
     }
     if (r.state === 'replacing') return t('New disk found. Rebuilding {pool} starts now.', { pool: r.pool });
-    if (r.state === 'waiting' && r.bay) return t('A disk failed in bay {bay}. Put a new disk in that bay and the pool rebuilds itself.', { bay: r.bay });
-    if (r.state === 'waiting') return t('A disk in {pool} failed. Put a new disk in its place and the pool rebuilds itself.', { pool: r.pool });
-    if (r.state === 'failing') return t('Disk {disk} in {pool} is failing. Replace it and the pool rebuilds itself.', { disk: r.disk, pool: r.pool });
+    if (r.state === 'ready') return t('New disk {disk} found for {pool}. Start the rebuild to use it.', { disk: r.newDisk || '', pool: r.pool });
+    const manual = r.auto === false;
+    if (r.state === 'waiting' && r.bay) return manual ? t('A disk failed in bay {bay}. Put a new disk in that bay, then start the rebuild.', { bay: r.bay }) : t('A disk failed in bay {bay}. Put a new disk in that bay and the pool rebuilds itself.', { bay: r.bay });
+    if (r.state === 'waiting') return manual ? t('A disk in {pool} failed. Put a new disk in its place, then start the rebuild.', { pool: r.pool }) : t('A disk in {pool} failed. Put a new disk in its place and the pool rebuilds itself.', { pool: r.pool });
+    if (r.state === 'failing') return manual ? t('Disk {disk} in {pool} is failing. Replace it, then start the rebuild.', { disk: r.disk, pool: r.pool }) : t('Disk {disk} in {pool} is failing. Replace it and the pool rebuilds itself.', { disk: r.disk, pool: r.pool });
     return '';
   }
   function poolHealth(h) {
@@ -5094,7 +5096,7 @@
       </div>
       <section class="bays-sec" id="baySec"></section>
       ${s.zfsError ? `<p class="lead temp-bad">${t('ZFS reported an error: {error}', { error: esc(tr(s.zfsError)) })}</p>` : ''}
-      ${!s.zfsError && repairLine(s.repair) ? `<p class="lead temp-warn">${esc(repairLine(s.repair))}</p>` : ''}
+      ${!s.zfsError && repairLine(s.repair) ? `<p class="lead temp-warn">${esc(repairLine(s.repair))}${s.repair.state === 'ready' ? ` <button class="btn sm primary" type="button" data-rebuild="${esc(s.repair.pool)}">${t('Start rebuild')}</button>` : ''}</p>` : ''}
       <div class="section-head"><h2>${t('Pools')}</h2><span class="btn-row"><button class="btn sm" type="button" data-disk-rescan>${t('Look for new disks')}</button><button class="btn sm" type="button" data-pool-import>${t('Import pool')}</button><button class="btn sm primary" type="button" data-pool-new>${t('Create pool')}</button></span></div>
       <div id="poolsBox">${s.pools.map(poolBlock).join('') || `<p class="empty-card">${t('There is no pool yet. Click Create pool to combine your disks.')}</p>`}</div>
       ${loose.length ? `<div class="section-head"><h2>${t('Disks not in a pool')}</h2></div>
@@ -5134,6 +5136,19 @@
     };
     watch();
     onWinClose = () => clearTimeout(diskTimer);
+    // A new disk waits for the user (Settings → Storage → Rebuild automatically is off): erase it and rebuild.
+    const rb = $('[data-rebuild]');
+    if (rb) rb.addEventListener('click', async () => {
+      const r = s.repair;
+      const yes = await ask(t('Use disk {disk} to rebuild {pool}? Everything on {disk} is erased.', { disk: r.newDisk || '', pool: r.pool }), t('Start rebuild'));
+      if (!yes) return;
+      rb.disabled = true;
+      try {
+        await api.post('/api/storage/rebuild', { pool: r.pool });
+        toast(t('Rebuilding {pool} started.', { pool: r.pool }));
+        storageWindow({ again: true });
+      } catch (ex) { toast(tr(ex.message), true); rb.disabled = false; }
+    });
     $('[data-disk-rescan]').addEventListener('click', async (e) => {
       const b = e.currentTarget;
       b.disabled = true; b.textContent = t('Looking…');
@@ -7556,6 +7571,18 @@
       } catch (ex) { toast(tr(ex.message), true); b.disabled = false; }
     };
   }
+  // A failed disk replaced by a new one: rebuild right away (lib/replace.js), or wait for *Start rebuild* in Storage.
+  async function rebuildSection(box) {
+    let cur;
+    try { cur = await api.get('/api/settings'); } catch (e) { box.innerHTML = ''; return; }
+    if (!box.isConnected) return;
+    box.innerHTML = `<h2 class="pane-title">${t('Replacing a disk')} ${hint(t('When a disk of a pool is gone and you put a new one in, MajaOS can use the new disk right away. Everything on it is erased. Off: Storage shows the new disk and the rebuild starts when you click Start rebuild, so you can test the disk first.'))}</h2>
+      <ul class="rows"><li><div><label class="check"><input type="checkbox" data-auto-rebuild${cur.autoRebuild ? ' checked' : ''}> ${t('Rebuild automatically with a new disk')}</label></div></li></ul>`;
+    $('[data-auto-rebuild]', box).addEventListener('change', async (e) => {
+      try { await api.post('/api/settings', { autoRebuild: e.target.checked }); toast(t('Saved.')); }
+      catch (ex) { toast(tr(ex.message), true); e.target.checked = !e.target.checked; }
+    });
+  }
   async function storagePane(el) {
     el.innerHTML = `<p class="lead">${t('Loading…')}</p>`;
     let d;
@@ -7589,7 +7616,9 @@
         ${row('shares', t('Shared folders for apps'), '', t('Save'), t('/mnt/user/… from the app store becomes this folder.'))}
       </ul>
       <div id="spMig"></div>
+      <div id="spRebuild"></div>
       <div id="spSleep"></div>`;
+    rebuildSection($('#spRebuild', el));
     sleepSection($('#spSleep', el));
     const mig = $('#spMig', el);
     const drawMig = (m) => {

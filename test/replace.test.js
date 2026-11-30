@@ -20,6 +20,11 @@ test('one missing disk and one free disk large enough starts a rebuild', () => {
   assert.equal(plan.replace[0].bay, '3');
   assert.equal(plan.waiting.length, 0);
   assert.equal(repairView(status, plan).state, 'replacing');
+  // Rebuild automatically off: the new disk waits for Start rebuild.
+  const ready = repairView(status, plan, { auto: false });
+  assert.equal(ready.state, 'ready');
+  assert.equal(ready.newDisk, 'sde');
+  assert.equal(ready.pool, 'tank');
 });
 
 test('two free disks, a disk that is too small, or a rebuild already running: do not guess', () => {
