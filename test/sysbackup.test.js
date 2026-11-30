@@ -71,7 +71,7 @@ test('apps per compose project, and which folders go along', () => {
 test('checking a task', () => {
   const datasets = [{ name: 'tank', mountpoint: '/tank', mounted: true }, { name: 'tank/backups', mountpoint: '/tank/backups', mounted: true }];
   const j = sb.validateSysJob({ name: ' Everything ', dest: '/tank/backups/system/', apps: ['compose:immich', 'compose:immich', 'container:pihole'], vms: ['Home Assistant OS'], keep: '14', stopApps: false, schedule: { every: 'daily', time: '02:00' } }, { datasets });
-  assert.deepEqual(j, { name: 'Everything', dest: '/tank/backups/system', apps: ['compose:immich', 'container:pihole'], vms: ['Home Assistant OS'], keep: 14, stopApps: false, vmMode: 'live', schedule: { every: 'daily', time: '02:00', day: 0 } });
+  assert.deepEqual(j, { name: 'Everything', target: 'folder', dest: '/tank/backups/system', remote: null, remotePath: '', encrypt: false, apps: ['compose:immich', 'container:pihole'], vms: ['Home Assistant OS'], keep: 14, stopApps: false, vmMode: 'live', schedule: { every: 'daily', time: '02:00', day: 0 } });
   const bad = (b, re) => assert.throws(() => sb.validateSysJob({ name: 'x', dest: '/tank/backups/s', apps: ['compose:a'], ...b }, { datasets }), re);
   bad({ apps: [], vms: [] }, /at least one/);
   bad({ apps: ['compose:../x'] }, /doesn't exist/);
@@ -79,6 +79,32 @@ test('checking a task', () => {
   bad({ dest: '/tank' }, /not the whole pool/);
   bad({ dest: '/etc' }, /pools/);
   bad({ name: '' }, /name/);
+});
+
+test('a task through a connection, encrypted', () => {
+  const remotes = ['google'];
+  const base = { name: 'Off-site', target: 'remote', remote: 'google', remotePath: ' Backups/Freddy/ ', apps: ['compose:immich'] };
+  const j = sb.validateSysJob({ ...base, encrypt: true, password: 'long enough secret' }, { remotes });
+  assert.equal(j.target, 'remote');
+  assert.equal(j.dest, null);
+  assert.equal(j.remotePath, 'Backups/Freddy');
+  assert.equal(j.encrypt, true);
+  assert.equal(j.password, undefined);
+  assert.throws(() => sb.validateSysJob({ ...base, encrypt: true, password: 'short' }, { remotes }), /at least 10/);
+  assert.throws(() => sb.validateSysJob({ ...base, remote: 'gone' }, { remotes }), /Connections/);
+  assert.throws(() => sb.validateSysJob({ ...base, remotePath: 'a/../b' }, { remotes }), /folder names/);
+  // Encryption is chosen when creating: editing keeps what the task had.
+  assert.equal(sb.validateSysJob({ ...base, encrypt: false }, { remotes, current: { encrypt: true } }).encrypt, true);
+  assert.equal(sb.validateSysJob({ ...base, encrypt: true }, { remotes, current: { encrypt: false } }).encrypt, false);
+});
+
+test('where the backups of a task go', () => {
+  assert.equal(sb.at({ id: 'ab12cd34', target: 'remote', remote: 'google', remotePath: 'Backups' }, '2026-11-30_020000'), 'google:Backups/2026-11-30_020000');
+  assert.equal(sb.at({ id: 'ab12cd34', target: 'remote', remote: 'nas', remotePath: '' }, 'x/manifest.json'), 'nas:x/manifest.json');
+  assert.equal(sb.at({ id: 'ab12cd34', target: 'remote', remote: 'nas', remotePath: '/' }, 'x'), 'nas:/x');
+  assert.equal(sb.at({ id: 'ab12cd34', target: 'folder', dest: '/tank/b', encrypt: true }, 'x'), 'hb-crypt-sys-ab12cd34:x');
+  assert.equal(sb.where({ target: 'remote', remote: 'nas', remotePath: '' }), 'nas:/');
+  assert.equal(sb.where({ dest: '/tank/b' }), '/tank/b');
 });
 
 test('virsh: back-up-XML en voortgang', () => {

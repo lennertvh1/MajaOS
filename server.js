@@ -798,13 +798,13 @@ async function handleApi(req, res, url) {
   }
   // Backups: devices to the NAS, and the NAS to the cloud or another NAS (rclone).
   if (p === '/api/backup' && method === 'GET') return sendJson(res, 200, await backup.overview({ brief: url.searchParams.get('brief') === '1' }));
-  // Backups of apps and VMs to a folder on the NAS (lib/sysbackup.js).
+  // Backups of apps and VMs to a folder on the NAS or through a connection (lib/sysbackup.js).
   if (p === '/api/sysbackups' && method === 'GET') return sendJson(res, 200, await sysbackup.overview());
   if (p === '/api/sysbackups' && method === 'POST') return sendJson(res, 200, await sysbackup.saveJob(await readBody(req)));
   if ((m = p.match(/^\/api\/sysbackups\/([0-9a-f]{8})$/)) && method === 'POST') return sendJson(res, 200, await sysbackup.saveJob(await readBody(req), m[1]));
   if ((m = p.match(/^\/api\/sysbackups\/([0-9a-f]{8})$/)) && method === 'DELETE') return sendJson(res, 200, sysbackup.deleteJob(m[1]));
   if ((m = p.match(/^\/api\/sysbackups\/([0-9a-f]{8})\/log$/)) && method === 'GET') return sendJson(res, 200, sysbackup.jobLog(m[1]));
-  if ((m = p.match(/^\/api\/sysbackups\/([0-9a-f]{8})\/runs$/)) && method === 'GET') return sendJson(res, 200, sysbackup.listRuns(m[1]));
+  if ((m = p.match(/^\/api\/sysbackups\/([0-9a-f]{8})\/runs$/)) && method === 'GET') return sendJson(res, 200, await sysbackup.listRuns(m[1]));
   if ((m = p.match(/^\/api\/sysbackups\/([0-9a-f]{8})\/(run|stop|restore)$/)) && method === 'POST') {
     const body = await readBody(req);
     if (m[2] === 'stop') return sendJson(res, 200, sysbackup.stopRun(m[1]));

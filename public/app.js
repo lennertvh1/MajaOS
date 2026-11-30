@@ -9550,28 +9550,7 @@
     f.addEventListener('change', sync); sync();
     $('[data-cancel]', f).addEventListener('click', () => backupPane(el));
 
-    // Browse the folders of the connection.
-    const br = $('#bkBrowse', box);
-    async function browseTo(p) {
-      br.hidden = false; br.innerHTML = `<p class="muted small">${t('Loading…')}</p>`;
-      let r;
-      try { r = await api.get('/api/backup/remotes/' + encodeURIComponent(F.remote.value) + '/browse?path=' + encodeURIComponent(p)); }
-      catch (ex) { br.innerHTML = `<p class="form-error">${esc(ex.message)}</p>`; return; }
-      F.remotePath.value = r.path;
-      const up = r.path.replace(/\/?[^/]*$/, '');
-      br.innerHTML = `<div class="bk-browse-head"><b>${esc(F.remote.value)}:${esc(r.path || '/')}</b>
-          ${r.path && r.path !== '/' ? `<button class="btn sm" type="button" data-dir-up="${esc(up)}">${t('Up one folder')}</button>` : ''}
-          <button class="btn sm primary" type="button" data-dir-close>${t('Choose this folder')}</button></div>
-        <div class="bk-dirs">${r.dirs.map((x) => `<button class="btn sm" type="button" data-dir="${esc(x)}">${esc(x)}</button>`).join('') || `<span class="muted small">${t('No folders.')}</span>`}</div>`;
-      br.onclick = (e) => {
-        const b = e.target.closest('button'); if (!b) return;
-        if (b.dataset.dirClose != null) { br.hidden = true; return; }
-        if (b.dataset.dirUp != null) return browseTo(b.dataset.dirUp);
-        if (b.dataset.dir) return browseTo((r.path && r.path !== '/' ? r.path.replace(/\/$/, '') + '/' : r.path) + b.dataset.dir);
-      };
-    }
-    $('[data-browse]', f).addEventListener('click', () => browseTo(F.remotePath.value));
-    F.remote.addEventListener('change', () => { if (!br.hidden) browseTo(''); });
+    wireRemoteBrowse(f, $('#bkBrowse', box));
 
     f.addEventListener('submit', async (e) => {
       e.preventDefault(); err.textContent = '';
@@ -9636,6 +9615,31 @@
     });
   }
 
+  // Browse the folders of a connection: a form with the fields remote and remotePath, a [data-browse] button and an empty panel.
+  function wireRemoteBrowse(f, br) {
+    const F = f.elements;
+    async function browseTo(p) {
+      br.hidden = false; br.innerHTML = `<p class="muted small">${t('Loading…')}</p>`;
+      let r;
+      try { r = await api.get('/api/backup/remotes/' + encodeURIComponent(F.remote.value) + '/browse?path=' + encodeURIComponent(p)); }
+      catch (ex) { br.innerHTML = `<p class="form-error">${esc(ex.message)}</p>`; return; }
+      F.remotePath.value = r.path;
+      const up = r.path.replace(/\/?[^/]*$/, '');
+      br.innerHTML = `<div class="bk-browse-head"><b>${esc(F.remote.value)}:${esc(r.path || '/')}</b>
+          ${r.path && r.path !== '/' ? `<button class="btn sm" type="button" data-dir-up="${esc(up)}">${t('Up one folder')}</button>` : ''}
+          <button class="btn sm primary" type="button" data-dir-close>${t('Choose this folder')}</button></div>
+        <div class="bk-dirs">${r.dirs.map((x) => `<button class="btn sm" type="button" data-dir="${esc(x)}">${esc(x)}</button>`).join('') || `<span class="muted small">${t('No folders.')}</span>`}</div>`;
+      br.onclick = (e) => {
+        const b = e.target.closest('button'); if (!b) return;
+        if (b.dataset.dirClose != null) { br.hidden = true; return; }
+        if (b.dataset.dirUp != null) return browseTo(b.dataset.dirUp);
+        if (b.dataset.dir) return browseTo((r.path && r.path !== '/' ? r.path.replace(/\/$/, '') + '/' : r.path) + b.dataset.dir);
+      };
+    }
+    $('[data-browse]', f).addEventListener('click', () => browseTo(F.remotePath.value));
+    F.remote.addEventListener('change', () => { if (!br.hidden) browseTo(''); });
+  }
+
   // base: /api/backup/jobs/ (sync) or /api/sysbackups/ (apps and VMs).
   async function bkLog(box, el, job, base = '/api/backup/jobs/') {
     clearTimeout(bk.timer);
@@ -9666,7 +9670,7 @@
 
   /* apps and VMs: a copy of the chosen apps (Docker) and VMs in a folder on the NAS (lib/sysbackup.js) */
   const sysProgress = (r) => `<div class="bar" aria-hidden="true"><span style="width:${r.total ? Math.round(((r.done + (r.percent || 0) / 100) / r.total) * 100) : 0}%"></span></div>
-    <div class="row-sub">${esc(t('{done} of {total} done', { done: r.done, total: r.total }))}${r.current ? ' · ' + esc(t('now: {name}', { name: r.current })) : ''}${r.percent != null ? ' (' + Math.floor(r.percent) + '%)' : ''}</div>`;
+    <div class="row-sub">${esc(t('{done} of {total} done', { done: r.done, total: r.total }))}${r.current ? ' · ' + esc(t(r.phase === 'upload' ? 'now: {name}, sending' : 'now: {name}', { name: r.current })) : ''}${r.percent != null ? ' (' + Math.floor(r.percent) + '%)' : ''}</div>`;
   const sysSummary = (x) => [t(x.items === 1 ? '{n} item' : '{n} items', { n: x.items || 0 }), x.size ? bytes(x.size) : null, x.errors ? t('{n} errors', { n: x.errors }) : null].filter(Boolean).join(' · ');
 
   async function bkSystem(box, d, el) {
@@ -9680,7 +9684,7 @@
       const what = [...j.apps.map(label), ...j.vms].join(', ');
       return `<li>
         <div><div class="row-title">${esc(j.name)} ${runPill(j)}</div>
-          <div class="row-sub">${esc(what)} → ${esc(j.dest)}${dirLink(j.dest)}</div>
+          <div class="row-sub">${esc(what)} → ${esc(j.where || j.dest)}${j.target !== 'remote' && !j.encrypt ? dirLink(j.dest) : ''}${j.encrypt ? ` <span class="pill">${t('Encrypted')}</span>` : ''}</div>
           <div class="row-sub">${esc(scheduleText(j.schedule))}${j.next ? ' · ' + esc(t('next: {when}', { when: when(j.next) })) : ''} · ${esc(t('keep the last {n}', { n: j.keep }))}</div>
           ${!j.running && l ? `<div class="row-sub">${esc(t('Last: {when}', { when: ago(l.ended) }))} · ${esc(sysSummary(l))}</div>` : ''}
           ${!j.running && l && l.state === 'failed' && l.error ? `<div class="row-sub temp-bad">${esc(tr(l.error))}</div>` : ''}</div>
@@ -9692,7 +9696,7 @@
         ${j.running ? `<div class="row-bar">${sysProgress(j.running)}</div>` : ''}</li>`;
     };
     box.innerHTML = `
-      <div class="bays-head"><h2 class="pane-title" style="margin:0">${t('Tasks')} ${hint(t('A copy of your apps (settings and data) and VMs (disks and settings) in a folder on the NAS. Want them outside the house too? Create a task for that folder under Sync.'))}</h2>
+      <div class="bays-head"><h2 class="pane-title" style="margin:0">${t('Tasks')} ${hint(t('A copy of your apps (settings and data) and VMs (disks and settings): in a folder on the NAS, or through a connection somewhere else, e.g. in the cloud or on another NAS. Encrypt it when it leaves the house.'))}</h2>
         <button class="btn sm primary" type="button" data-sys-new>+ ${t('Task')}</button></div>
       <ul class="rows bk-rows" id="sysList">${s.jobs.map(row).join('') || `<li><span class="muted">${t('No tasks yet.')}</span></li>`}</ul>`;
     const job = (id) => s.jobs.find((j) => j.id === id);
@@ -9718,7 +9722,10 @@
 
   function sysJobForm(box, s, el, job) {
     clearTimeout(bk.timer);
-    const j = job || { name: '', dest: s.defaultDest || '', apps: [], vms: [], stopApps: true, vmMode: 'live', keep: 7, schedule: { every: 'daily', time: '02:00', day: 0 } };
+    const remotes = s.remotes || [];
+    const j = job || { name: '', target: 'folder', dest: s.defaultDest || '', remote: remotes.length ? remotes[0].name : '', remotePath: '', encrypt: false,
+      apps: [], vms: [], stopApps: true, vmMode: 'live', keep: 7, schedule: { every: 'daily', time: '02:00', day: 0 } };
+    const tgt = j.target === 'remote' ? 'remote' : 'folder';
     const opt = (v, cur, l) => `<option value="${esc(v)}"${String(v) === String(cur) ? ' selected' : ''}>${esc(l)}</option>`;
     const appRow = (a) => {
       const on = a.containers.some((c) => c.state === 'running');
@@ -9732,9 +9739,26 @@
       <h2 class="pane-title">${job ? t('Edit {name}', { name: esc(job.name) }) : t('New task')}</h2>
       <form class="form" id="sysForm" novalidate>
         <label class="fld"><span>${t('Name')}</span><input class="field" name="name" maxlength="60" value="${esc(j.name)}" autocomplete="off" placeholder="${t('e.g. Apps and Home Assistant')}"></label>
-        <label class="fld"><span>${t('Folder on the NAS')} ${hint(t('Each time a folder with the date is created here. Preferably choose a different pool than that of your apps and VMs.'))}</span><input class="field" name="dest" list="sysFolders" value="${esc(j.dest)}" spellcheck="false" autocomplete="off" placeholder="/tank/backups/systeem">
+        <fieldset class="fld"><span>${t('Where to')}</span><div class="form" style="gap:8px">
+          <label class="check dev"><input type="radio" name="target" value="folder"${tgt === 'folder' ? ' checked' : ''}><span><b>${t('A folder on the NAS')}</b><small class="muted">${t('Fast to restore. But if the NAS itself breaks, burns or is stolen, this copy is gone too.')}</small></span></label>
+          <label class="check dev"><input type="radio" name="target" value="remote"${tgt === 'remote' ? ' checked' : ''}${remotes.length ? '' : ' disabled'}><span><b>${t('Somewhere else, through a connection')}</b><small class="muted">${remotes.length ? t('In the cloud (Google Drive, OneDrive, S3…) or on another NAS. Safe when something happens to this one.')
+            : t('First add a connection under Connections, e.g. Google Drive or another NAS.')}</small></span></label></div></fieldset>
+        <label class="fld" data-target="folder"><span>${t('Folder on the NAS')} ${hint(t('Each time a folder with the date is created here. Preferably choose a different pool than that of your apps and VMs.'))}</span><input class="field" name="dest" list="sysFolders" value="${esc(j.dest || s.defaultDest || '')}" spellcheck="false" autocomplete="off" placeholder="/tank/backups/systeem">
           <datalist id="sysFolders">${s.folders.map((f) => `<option value="${esc(f)}">`).join('')}</datalist>
           </label>
+        <div class="form" data-target="remote">
+          <label class="fld"><span>${t('Connection')}</span><select class="field" name="remote">${remotes.map((r) => opt(r.name, j.remote, r.name + ' (' + tr(r.label) + ')')).join('')}</select></label>
+          <label class="fld"><span>${t('Folder on the destination')} ${hint(t('Empty = the top folder.'))}</span><span class="inline-form"><input class="field" name="remotePath" value="${esc(j.remotePath || '')}" spellcheck="false" autocomplete="off" placeholder="${t('e.g. Backups/Freddy')}">
+            <button class="btn" type="button" data-browse>${t('Browse')}</button></span></label>
+          <div class="bk-browse" id="sysBrowse" hidden></div>
+          <small class="muted">${t('Each item is first prepared on a pool of this NAS, then sent. That pool needs room for the largest app or VM.')}</small></div>
+        ${job ? (j.encrypt ? `<p class="muted small">${t('This task is encrypted. The password can no longer be changed.')}</p>` : '') : `
+        <label class="check"><input type="checkbox" name="encrypt"> ${t('Encrypt')} ${hint(t('Recommended when the copy leaves the house: whoever gets the files, can\'t read them without your password.'))}</label>
+        <div class="form" data-encrypt hidden>
+          <p class="muted small">${t('Everything is encrypted before it is stored, also the file names. Without this password nobody gets it back, not even you. Keep it safe, e.g. in your password manager.')}</p>
+          <div class="fld-row">
+            <label class="fld"><span>${t('Password')} ${hint(t('At least 10 characters.'))}</span><input class="field" type="password" name="password" autocomplete="new-password"></label>
+            <label class="fld"><span>${t('Repeat password')}</span><input class="field" type="password" name="password2" autocomplete="new-password"></label></div></div>`}
         <fieldset class="fld"><span>${t('Apps')}</span>
           ${s.apps.length ? `<div class="form" style="gap:6px">${s.apps.map(appRow).join('')}</div>` : `<span class="muted small">${t('No apps found.')}</span>`}
           <small>${t('Included: the compose files, folders in the app data and Docker volumes. Other mounted folders, such as your media, are not: keep those safe with Sync.')}</small></fieldset>
@@ -9756,19 +9780,32 @@
           ${job ? `<button class="btn danger" type="button" data-sys-del>${t('Remove')}</button>` : ''}</div>
       </form>`;
     const f = $('#sysForm', box), F = f.elements, err = $('.form-error', f);
-    const sync = () => { $$('[data-sched]', f).forEach((x) => { x.hidden = x.dataset.sched === 'weekly' ? F.every.value !== 'weekly' : F.every.value === 'manual'; }); };
+    const target = () => (f.querySelector('[name=target]:checked') || {}).value || 'folder';
+    const sync = () => {
+      $$('[data-sched]', f).forEach((x) => { x.hidden = x.dataset.sched === 'weekly' ? F.every.value !== 'weekly' : F.every.value === 'manual'; });
+      $$('[data-target]', f).forEach((x) => { x.hidden = x.dataset.target !== target(); });
+      if ($('[data-encrypt]', f)) $('[data-encrypt]', f).hidden = !F.encrypt.checked;
+    };
     f.addEventListener('change', sync); sync();
+    if (remotes.length) wireRemoteBrowse(f, $('#sysBrowse', box));
     $('[data-cancel]', f).addEventListener('click', () => backupPane(el));
     const del = $('[data-sys-del]', f);
     if (del) del.addEventListener('click', async () => {
-      if (!(await ask(t('Remove task {name}? The backups in {dir} stay.', { name: job.name, dir: job.dest }), t('Remove')))) return;
+      const q = t('Remove task {name}? The backups in {dir} stay.', { name: job.name, dir: job.where || job.dest })
+        + (job.encrypt ? ' ' + t('Note: the encryption key is removed too. Without your password you can then no longer read the encrypted files.') : '');
+      if (!(await ask(q, t('Remove')))) return;
       withBusy(del, async () => { await api.del('/api/sysbackups/' + job.id); toast(t('Task {name} removed.', { name: job.name })); backupPane(el); });
     });
     f.addEventListener('submit', async (e) => {
       e.preventDefault(); err.textContent = '';
-      const body = { name: F.name.value, dest: F.dest.value.trim(), apps: $$('[name=app]:checked', f).map((x) => x.value), vms: $$('[name=vm]:checked', f).map((x) => x.value),
+      const body = { name: F.name.value, target: target(), dest: F.dest.value.trim(), remote: F.remote.value, remotePath: F.remotePath.value, apps: $$('[name=app]:checked', f).map((x) => x.value), vms: $$('[name=vm]:checked', f).map((x) => x.value),
         stopApps: F.stopApps.checked, vmMode: (f.querySelector('[name=vmMode]:checked') || {}).value, keep: Number(F.keep.value),
         schedule: { every: F.every.value, time: F.time.value || '02:00', day: Number(F.day.value) } };
+      if (F.encrypt && F.encrypt.checked) {
+        if (F.password.value.length < 10) { err.textContent = t('Choose an encryption password of at least 10 characters.'); return; }
+        if (F.password.value !== F.password2.value) { err.textContent = t('The two passwords do not match.'); return; }
+        body.encrypt = true; body.password = F.password.value;
+      }
       const btn = $('[type=submit]', f); btn.disabled = true;
       try { await api.post('/api/sysbackups' + (job ? '/' + job.id : ''), body); toast(t(job ? '{name} saved.' : 'Task {name} created.', { name: body.name.trim() })); backupPane(el); }
       catch (ex) { err.textContent = ex.message; btn.disabled = false; }
@@ -9788,7 +9825,7 @@
       ${x.error || (kind === 'app' && !x.file) ? '' : `<button class="btn sm" type="button" data-rs="${esc(stamp)}" data-rs-${kind}="${esc(kind === 'app' ? x.id : x.name)}" data-rs-name="${esc(x.name)}">${t('Restore')}</button>`}</div>`;
     box.innerHTML = `
       <div class="bays-head"><h2 class="pane-title" style="margin:0">${t('Restore {name}', { name: esc(job.name) })}</h2><button class="btn sm" type="button" data-rs-back>${t('Back')}</button></div>
-      <p class="lead">${t('Choose a backup and what you want to restore. What is there now is first moved aside (name + .before-restore-<date>) and stays until you remove it yourself.')}</p>
+      <p class="lead">${esc(t('Choose a backup and what you want to restore. What is there now is first moved aside (name + .before-restore-<date>) and stays until you remove it yourself.'))}${job.target === 'remote' || job.encrypt ? ' ' + t(job.encrypt ? 'The backup is fetched and decrypted first. With a large VM that takes a while.' : 'The backup is fetched first. With a large VM that takes a while.') : ''}</p>
       ${r.runs.length ? r.runs.map((x, i) => `<details class="adv" style="margin-bottom:8px"${i === 0 ? ' open' : ''}><summary>${esc(new Date(x.created).toLocaleString(LOCALE, { dateStyle: 'full', timeStyle: 'short', ...clockOpts() }))} · ${esc(bytes(x.size))}${x.errors.length ? ` · <span class="temp-bad">${t('{n} errors', { n: x.errors.length })}</span>` : ''}</summary>
           <div class="access-table" style="margin-top:8px">${x.apps.map((a) => item(x.stamp, 'app', a)).join('')}${x.vms.map((v) => item(x.stamp, 'vm', v)).join('')}</div></details>`).join('')
         : `<p class="muted">${t('No backups in {dir} yet.', { dir: esc(r.dest) })}</p>`}`;

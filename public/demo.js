@@ -1203,7 +1203,7 @@
     const jobs = bkJobs.map(bkPublic);
     if (brief) return { installed: true, jobs, devices: bkDevs.length };
     return { installed: true, version: '1.69.1', providers: copy(BK_PROVIDERS), jobs, devices: copy(bkDevs), kopia: copy(demoKopia), samba: true, hostname: net.hostname,
-      remotes: bkRemotes.map((r) => ({ name: r.name, type: r.type, label: BK_PROVIDERS[r.type].label, detail: r.detail, usedBy: bkJobs.filter((j) => j.remote === r.name).map((j) => j.name) })),
+      remotes: bkRemotes.map((r) => ({ name: r.name, type: r.type, label: BK_PROVIDERS[r.type].label, detail: r.detail, usedBy: [...bkJobs, ...sysJobs.filter((j) => j.target === 'remote')].filter((j) => j.remote === r.name).map((j) => j.name) })),
       users: shareUsers.slice().sort(), pools: pools.map((p) => ({ name: p.name, mountpoint: '/' + p.name, free: p.free })), folders: bkFolders() };
   }
   function bkNewRemote(name) {
@@ -1357,7 +1357,7 @@
     if (m) {
       const name = decodeURIComponent(m[1]), i = bkRemotes.findIndex((r) => r.name === name);
       if (i < 0) throw err('This connection doesn\'t exist (anymore).', 404);
-      const used = bkJobs.filter((j) => j.remote === name).map((j) => j.name);
+      const used = [...bkJobs, ...sysJobs.filter((j) => j.target === 'remote')].filter((j) => j.remote === name).map((j) => j.name);
       if (used.length) throw err('The connection ' + name + ' is still used by ' + (used.join(', ')) + '. Remove or change those tasks first.', 409);
       bkRemotes.splice(i, 1); return { removed: name };
     }
@@ -3081,16 +3081,25 @@
     return [...by.values()].sort((x, y) => x.name.localeCompare(y.name));
   };
   const sysJobs = [{
-    id: 'd4e5f6a7', name: 'Apps and Home Assistant', dest: '/tank/backups/system', apps: ['compose:immich', 'compose:smarthome', 'compose:vaultwarden', 'compose:paperless'],
+    id: 'd4e5f6a7', name: 'Apps and Home Assistant', target: 'folder', dest: '/tank/backups/system', remote: null, remotePath: '', encrypt: false, apps: ['compose:immich', 'compose:smarthome', 'compose:vaultwarden', 'compose:paperless'],
     vms: ['Home Assistant OS'], stopApps: true, vmMode: 'live', keep: 7, schedule: { every: 'daily', time: '02:00', day: 0 }, created: Date.now() - 30 * 86400000,
     lastScheduled: Date.now() - 8 * HOUR, lastRun: null, history: [],
   }];
   sysJobs[0].lastRun = { kind: 'backup', scheduled: true, started: Date.now() - 8 * HOUR, ended: Date.now() - 8 * HOUR + 14 * 60000, state: 'ok', stamp: '', size: 41 * GB, items: 5, errors: 0, error: null };
   sysJobs[0].history = [sysJobs[0].lastRun];
+  sysJobs.push({ id: 'e5f6a7b8', name: 'Off-site', target: 'remote', dest: null, remote: 'google', remotePath: 'Backups/Freddy', encrypt: true,
+    apps: ['compose:vaultwarden', 'compose:paperless'], vms: ['Home Assistant OS'], stopApps: true, vmMode: 'live', keep: 4, schedule: { every: 'weekly', time: '03:00', day: 0 },
+    created: Date.now() - 20 * 86400000, lastScheduled: Date.now() - 2 * HOUR, lastRun: null, history: [] });
+  sysJobs[1].lastRun = { kind: 'backup', scheduled: true, started: Date.now() - 20 * HOUR, ended: Date.now() - 20 * HOUR + 52 * 60000, state: 'ok', stamp: '', size: 12 * GB, items: 3, errors: 0, error: null };
+  sysJobs[1].history = [sysJobs[1].lastRun];
+  const sysWhere = (j) => (j.target === 'remote' ? j.remote + ':' + (j.remotePath || '/') : j.dest);
   const sysLive = {}, sysLogs = {};
   const sysRuns = { d4e5f6a7: [0, 1, 2].map((dd) => ({ stamp: new Date(Date.now() - (dd + 0.33) * 86400000).toISOString().slice(0, 10) + '_020000', created: Date.now() - (dd + 0.33) * 86400000, size: (41 - dd) * GB, errors: [],
     apps: ['immich', 'smarthome', 'vaultwarden', 'paperless'].map((n) => ({ id: 'compose:' + n, name: n, size: rnd(0.2, 6) * GB, error: null, file: true })),
-    vms: [{ name: 'Home Assistant OS', size: 9.6 * GB, error: null, mode: 'live' }] })) };
+    vms: [{ name: 'Home Assistant OS', size: 9.6 * GB, error: null, mode: 'live' }] })),
+    e5f6a7b8: [3, 10].map((dd) => ({ stamp: new Date(Date.now() - dd * 86400000).toISOString().slice(0, 10) + '_030000', created: Date.now() - dd * 86400000, size: 12 * GB, errors: [],
+      apps: ['vaultwarden', 'paperless'].map((n) => ({ id: 'compose:' + n, name: n, size: rnd(0.2, 2) * GB, error: null, file: true })),
+      vms: [{ name: 'Home Assistant OS', size: 9.6 * GB, error: null, mode: 'live' }] })) };
   function sysInfo(id) {
     const r = sysLive[id]; if (!r) return null;
     const f = Math.min(1, (Date.now() - r.started) / r.dur), done = Math.floor(f * r.total);
@@ -3103,24 +3112,38 @@
       delete sysLive[id];
       return null;
     }
-    return { kind: 'backup', started: r.started, current: r.names[done] || null, done, total: r.total, percent: Math.round(((f * r.total) % 1) * 100) };
+    const part = (f * r.total) % 1, remote = (sysJobs.find((x) => x.id === id) || {}).target === 'remote';
+    return { kind: 'backup', started: r.started, current: r.names[done] || null, phase: remote && part > 0.6 ? 'upload' : null, done, total: r.total,
+      percent: Math.round((remote ? (part > 0.6 ? (part - 0.6) / 0.4 : part / 0.6) : part) * 100) };
   }
-  const sysPublic = (j) => ({ ...copy(j), next: bkNext(j.schedule, j.lastScheduled || j.created), running: sysInfo(j.id) });
-  function sysValidate(b) {
+  const sysPublic = (j) => ({ ...copy(j), where: sysWhere(j), next: bkNext(j.schedule, j.lastScheduled || j.created), running: sysInfo(j.id) });
+  function sysValidate(b, current) {
     const name = String(b.name || '').trim().slice(0, 60);
     if (!name) throw err('Give the task a name, e.g. Apps and Home Assistant.');
-    const dest = String(b.dest || '').trim().replace(/(.)\/+$/, '$1');
-    if (!dest.startsWith('/') || !bkFolders().some((r) => dest === r || dest.startsWith(r + '/'))) throw err('Choose a folder on one of your pools, e.g. /tank/photos.');
-    if (pools.some((p) => '/' + p.name === dest)) throw err('Choose a folder of its own to store in, e.g. /tank/backups/google-drive, not the whole pool.');
+    const target = b.target === 'remote' ? 'remote' : 'folder';
+    let dest = null, remote = null, remotePath = '';
+    if (target === 'folder') {
+      dest = String(b.dest || '').trim().replace(/(.)\/+$/, '$1');
+      if (!dest.startsWith('/') || !bkFolders().some((r) => dest === r || dest.startsWith(r + '/'))) throw err('Choose a folder on one of your pools, e.g. /tank/photos.');
+      if (pools.some((p) => '/' + p.name === dest)) throw err('Choose a folder of its own to store in, e.g. /tank/backups/google-drive, not the whole pool.');
+    } else {
+      remote = String(b.remote || '');
+      if (!bkRemotes.some((r) => r.name === remote)) throw err('Choose a connection. Create one first under Connections.');
+      remotePath = String(b.remotePath || '').trim().replace(/\/{2,}/g, '/').replace(/(.)\/+$/, '$1');
+      if (remotePath.split('/').some((x) => x === '..' || x === '.')) throw err('That destination folder isn\'t possible. Use plain folder names, separated by /.');
+    }
+    const encrypt = current ? !!current.encrypt : !!b.encrypt;
+    if (encrypt && !current && String(b.password || '').length < 10) throw err('Choose an encryption password of at least 10 characters.');
     const a = [...new Set(Array.isArray(b.apps) ? b.apps : [])], v = [...new Set(Array.isArray(b.vms) ? b.vms : [])];
     if (!a.length && !v.length) throw err('Choose at least one app or VM.');
     const s = b.schedule || {};
-    return { name, dest, apps: a, vms: v, stopApps: b.stopApps !== false, vmMode: b.vmMode === 'shutdown' ? 'shutdown' : 'live', keep: Math.min(365, Math.max(1, Math.round(Number(b.keep) || 7))),
+    return { name, target, dest, remote, remotePath, encrypt, apps: a, vms: v, stopApps: b.stopApps !== false, vmMode: b.vmMode === 'shutdown' ? 'shutdown' : 'live', keep: Math.min(365, Math.max(1, Math.round(Number(b.keep) || 7))),
       schedule: { every: ['manual', 'hourly', 'daily', 'weekly'].includes(s.every) ? s.every : 'manual', time: /^([01]\d|2[0-3]):[0-5]\d$/.test(s.time || '') ? s.time : '02:00', day: Number(s.day) >= 0 && Number(s.day) <= 6 ? Number(s.day) : 0 } };
   }
   function sysRoute(method, path, body) {
     if (path === '/api/sysbackups' && method === 'GET') {
-      return { jobs: sysJobs.map(sysPublic), apps: sysUnits(), vms: vms.map((v) => ({ name: v.name, state: v.state })), folders: bkFolders(), defaultDest: '/tank/backups/system' };
+      return { jobs: sysJobs.map(sysPublic), apps: sysUnits(), vms: vms.map((v) => ({ name: v.name, state: v.state })), folders: bkFolders(), defaultDest: '/tank/backups/system',
+        remotes: bkRemotes.map((r) => ({ name: r.name, label: BK_PROVIDERS[r.type].label, detail: r.detail })) };
     }
     if (path === '/api/sysbackups' && method === 'POST') {
       const j = { id: Math.random().toString(16).slice(2, 10).padEnd(8, '0'), ...sysValidate(body), created: Date.now(), lastScheduled: Date.now(), lastRun: null, history: [] };
@@ -3130,15 +3153,15 @@
     if (!m) return undefined;
     const j = sysJobs.find((x) => x.id === m[1]); if (!j) throw err('This task doesn\'t exist (anymore).', 404);
     const act = m[2];
-    if (!act && method === 'POST') { if (sysInfo(j.id)) throw err('This task is running now. Stop it first, or wait until it is done.', 409); Object.assign(j, sysValidate(body)); return sysPublic(j); }
+    if (!act && method === 'POST') { if (sysInfo(j.id)) throw err('This task is running now. Stop it first, or wait until it is done.', 409); Object.assign(j, sysValidate(body, j)); return sysPublic(j); }
     if (!act && method === 'DELETE') { if (sysInfo(j.id)) throw err('This task is running now. Stop it first, or wait until it is done.', 409); sysJobs.splice(sysJobs.indexOf(j), 1); return { removed: j.id }; }
     if (act === 'log') { const r = sysInfo(j.id); return { running: r, lines: copy(r ? sysLive[j.id].lines : sysLogs[j.id] || []), last: j.history[0] || null }; }
-    if (act === 'runs') return { dest: j.dest, runs: copy(sysRuns[j.id] || []) };
+    if (act === 'runs') return { dest: sysWhere(j), runs: copy(sysRuns[j.id] || []) };
     if (act === 'run') {
       if (sysInfo(j.id)) throw err('This task is already running.', 409);
       const names = [...j.apps.map((a) => a.split(':')[1]), ...j.vms];
       sysLive[j.id] = { started: Date.now(), dur: 9000 + names.length * 2500, total: names.length, names, cancelled: false,
-        lines: [{ time: new Date().toISOString(), level: 'info', text: 'To ' + j.dest }] };
+        lines: [{ time: new Date().toISOString(), level: 'info', text: 'To ' + sysWhere(j) }].concat(j.encrypt ? [{ time: new Date().toISOString(), level: 'info', text: 'Everything is encrypted before it is stored.' }] : []) };
       return { started: true };
     }
     if (act === 'stop') { if (!sysInfo(j.id)) throw err('This task isn\'t running.', 409); sysLive[j.id].cancelled = true; return { stopping: true }; }
