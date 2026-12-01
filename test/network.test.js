@@ -387,3 +387,28 @@ test('busyCards: running apps with their own address keep a card out of a bridge
   assert.deepEqual(nw.busyCards(['enp5s0'], nets).map((n) => n.name), ['iot']);
   assert.deepEqual(nw.busyCards([], nets), []);
 });
+
+test('a running VM card that fell out of its bridge goes back in', () => {
+  const { parseDomiflist, vmPortPlan } = require('../lib/network');
+  const out = ` Interface   Type      Source    Model    MAC
+-----------------------------------------------------------
+ vnet0       bridge    br0       virtio   52:54:00:7c:b7:40
+ vnet1       network   default   virtio   52:54:00:11:22:33
+ -           bridge    br0       virtio   52:54:00:44:55:66
+`;
+  const cards = parseDomiflist(out);
+  assert.deepEqual(cards, [
+    { dev: 'vnet0', type: 'bridge', source: 'br0' },
+    { dev: 'vnet1', type: 'network', source: 'default' },
+  ]);
+  const kernel = [
+    { name: 'br0', master: null, kind: 'bridge' },
+    { name: 'enp4s0', master: 'br0', kind: null },
+    { name: 'vnet0', master: null, kind: null },
+    { name: 'vnet1', master: 'virbr0', kind: null },
+  ];
+  assert.deepEqual(vmPortPlan(cards, kernel), [{ dev: 'vnet0', bridge: 'br0' }]);
+  kernel[2].master = 'br0';
+  assert.deepEqual(vmPortPlan(cards, kernel), []);
+  assert.deepEqual(vmPortPlan(cards, kernel.filter((l) => l.name !== 'br0')), []);
+});
