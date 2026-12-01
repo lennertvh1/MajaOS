@@ -3906,4 +3906,7 @@ window.TB_LANG.nl = {
   "updating…": "bijwerken…",
   "new version\u0004update": "update",
   "{n} running": "{n} actief",
+  "Drag an app onto another app to make a folder.": "Sleep een app op een andere app om een map te maken.",
+  "A new folder with {a} and {b}. Its name:": "Een nieuwe map met {a} en {b}. De naam:",
+  "Make folder": "Map maken",
 };

@@ -2616,3 +2616,22 @@ html[data-experience="beginner"] #setTabs:not(.show-adv) a[data-adv]:not([aria-s
 /* A missing disk's bay: which disk is in it now (mountBays renderPanel) */
 .dp-here { list-style: none; padding: 0; margin: 8px 0 12px; display: grid; gap: 6px; }
 .dp-here li { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; }
+
+/* Dragging in the list view. */
+.app-list .app-row[data-item]:not(.shortcut-tile), .list-folder-head { touch-action: pan-y; }
+body.list-drag, body.list-drag * { cursor: grabbing !important; user-select: none; }
+.list-ghost { position: fixed; left: 0; top: 0; z-index: 70; pointer-events: none; display: flex; align-items: center; gap: 10px; padding: 8px 14px 8px 8px;
+  border-radius: 14px; background: var(--glass-strong); border: 1px solid var(--accent); box-shadow: var(--shade), 0 12px 30px rgba(0, 0, 0, .22); }
+.list-ghost .app-icon, .list-ghost .lf-ico { width: 30px; height: 30px; border-radius: 9px; font-size: 13px; }
+.list-ghost .app-icon .dot, .list-ghost .app-icon .upd-badge, .list-ghost .app-icon .app-prog { display: none; }
+.list-drop-line { position: fixed; z-index: 69; height: 3px; border-radius: 3px; background: var(--accent); pointer-events: none;
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 22%, transparent); }
+.app-list .list-dragging { opacity: .35; }
+.app-list .list-held { background: color-mix(in srgb, var(--accent) 10%, transparent); }
+.app-list .app-row.list-drop-merge { background: color-mix(in srgb, var(--accent) 14%, transparent); box-shadow: inset 0 0 0 2px var(--accent); border-radius: 12px; }
+.app-list .list-folder-head.list-drop-into .lf-toggle { background: color-mix(in srgb, var(--fc) 22%, transparent); box-shadow: inset 0 0 0 2px var(--fc); }
+.list-folder-head { display: flex; align-items: center; gap: 4px; }
+.lf-more { position: static; opacity: 1; flex: none; margin-right: 6px; }
+.list-newfolder { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; text-transform: none; letter-spacing: 0; }
+.list-newfolder svg { width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.app-list .list-head .row-actions { justify-self: end; }

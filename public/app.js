@@ -814,7 +814,10 @@
   const LIST_COLS = [['App', 'row-open'], ['Network', 'row-net'], ['Address', 'row-where'], ['Ports', 'row-ports'],
     ['Autostart', 'row-auto'], ['Uptime', 'row-uptime'], ['', 'row-actions']];
   function listHead() {
-    return `<div class="list-head" aria-hidden="true">${LIST_COLS.map(([c, cls]) => `<span class="${cls}">${c ? esc(t(c)) : ''}</span>`).join('')}</div>`;
+    // Drag a row to move it; drop it on the middle of another app for a new folder, or on a folder to put it in.
+    const hint = S.search.trim() || S.filter !== 'all' ? '' : `<button class="btn sm list-newfolder" type="button" data-list-newfolder title="${esc(t('Drag an app onto another app to make a folder.'))}">
+      <svg viewBox="0 0 24 24" aria-hidden="true">${MENU_ICONS.newfolder}</svg>${t('New folder…')}</button>`;
+    return `<div class="list-head">${LIST_COLS.map(([c, cls]) => `<span class="${cls}"${c ? ' aria-hidden="true"' : ''}>${c ? esc(t(c)) : hint}</span>`).join('')}</div>`;
   }
   function appRow(a) {
     const label = prettyName(a.name), run = isRunning(a);
@@ -920,7 +923,7 @@
     let folderNo = 0;
     return homeItems().flatMap((it) => {
       if (typeof it === 'string') { const a = appByName(it); return a ? [appRow(a)] : []; }
-      if (it && it.heading) return it.name ? [`<h3 class="list-heading">${esc(it.name)}</h3>`] : [];
+      if (it && it.heading) return it.name ? [`<h3 class="list-heading" data-item="h:${esc(it.heading)}">${esc(it.name)}</h3>`] : [];
       if (it && it.page) return [pageRow(it.page)];
       if (it && it.shortcut) { const s = shortcutById(it.shortcut); return s ? [shortcutRow(s)] : []; }
       if (it && it.apps) {
@@ -936,13 +939,15 @@
         const folded = listFolded().has(it.folder), on = apps.filter(isRunning).length, upd = apps.filter((a) => a.update).length;
         const icons = apps.slice(0, 4).map((a) => iconHtml(a)).join('');
         return [`<div class="list-folder${folded ? ' folded' : ''}" style="--fc:var(${FOLDER_COLORS[folderNo++ % FOLDER_COLORS.length]})" data-list-folder="${esc(it.folder)}">
-          <div class="list-folder-head">
+          <div class="list-folder-head" data-item="f:${esc(it.folder)}">
             <button class="lf-toggle" type="button" data-list-fold="${esc(it.folder)}" aria-expanded="${!folded}">
               <span class="lf-ico"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg></span>
               <span class="lf-name"><b>${esc(folderLabel(it.name))}</b><span class="muted small">${esc(t('{n} apps', { n: apps.length }))} · ${esc(t('{n} running', { n: on }))}${upd ? ` · <span class="lf-upd">${esc(t(upd === 1 ? '{n} update' : '{n} updates', { n: upd }))}</span>` : ''}</span></span>
               <span class="lf-icons" aria-hidden="true">${icons}</span>
               <span class="lf-chev" aria-hidden="true"></span>
             </button>
+            <button class="app-more lf-more" type="button" data-folder-menu="${esc(it.folder)}" aria-haspopup="menu" aria-label="${esc(t('Menu for {name}', { name: folderLabel(it.name) }))}">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="19" cy="12" r="2"/></svg></button>
           </div>${rows.join('')}</div>`];
       }
       return [];
@@ -1981,6 +1986,142 @@
       }
     });
   }
+  /* --- dragging in the list view: rows move up and down, into and out of folders, and an app dropped on the middle of
+     another app makes a folder (like the grid). A folder's head moves the whole folder. */
+  let ldrag = null;
+  function onListDragStart(e) {
+    if (e.button > 0 || ldrag || drag || S.view !== 'list' || S.search.trim() || S.filter !== 'all') return;
+    const el = e.target.closest('#appGrid .app-row[data-item], #appGrid .list-folder-head[data-item]');
+    if (!el || e.target.closest('.row-actions, .row-auto, .row-link, .ports-toggle, .lf-more, input, select, textarea')) return;
+    ldrag = { el, key: el.dataset.item, x0: e.clientX, y0: e.clientY, started: false, target: null, touch: e.pointerType === 'touch', held: e.pointerType !== 'touch' };
+    // On a touch screen a swipe scrolls the page: hold a row for a moment first, then drag it.
+    if (ldrag.touch) ldrag.timer = setTimeout(() => { if (ldrag && !ldrag.started) { ldrag.held = true; el.classList.add('list-held'); if (navigator.vibrate) navigator.vibrate(10); } }, 350);
+    document.addEventListener('pointermove', onListDragMove);
+    document.addEventListener('pointerup', onListDragEnd);
+    document.addEventListener('pointercancel', onListDragEnd);
+  }
+  function listDropTarget(x, y) {
+    const d = ldrag, isFolder = d.key.startsWith('f:');
+    let el = document.elementFromPoint(x, y);
+    el = el && el.closest('#appGrid .app-row[data-item], #appGrid .list-folder-head[data-item], #appGrid .list-heading[data-item]');
+    if (!el || el === d.el || (isFolder && d.el.parentNode.contains(el))) return null;
+    const r = el.getBoundingClientRect(), f = (y - r.top) / r.height;
+    const key = el.dataset.item, folderBox = el.closest('.list-folder'), parent = folderBox && !el.classList.contains('list-folder-head') ? folderBox.dataset.listFolder : null;
+    if (el.classList.contains('list-folder-head')) {
+      if (isFolder) return { el: folderBox, mode: f < 0.5 ? 'before' : 'after', key, parent: null };
+      if (f < 0.25) return { el: folderBox, mode: 'before', key, parent: null };
+      if (f > 0.75 && folderBox.classList.contains('folded')) return { el: folderBox, mode: 'after', key, parent: null };
+      return { el, mode: 'into', key, parent: null };
+    }
+    if (isFolder) { // a folder never goes into a folder: before or after the folder the row is in
+      const top = folderBox || el;
+      return { el: top, mode: f < 0.5 ? 'before' : 'after', key: folderBox ? 'f:' + folderBox.dataset.listFolder : key, parent: null };
+    }
+    if (el.classList.contains('list-heading')) return { el, mode: f < 0.5 ? 'before' : 'after', key, parent: null };
+    if (f > 0.3 && f < 0.7 && !el.classList.contains('shortcut-tile') && !key.startsWith('s:')) return { el, mode: 'merge', key, parent };
+    return { el, mode: f <= 0.3 ? 'before' : 'after', key, parent };
+  }
+  function onListDragMove(e) {
+    const d = ldrag; if (!d) return;
+    if (!d.started) {
+      if (Math.hypot(e.clientX - d.x0, e.clientY - d.y0) < 6) return;
+      if (!d.held) { clearTimeout(d.timer); ldrag = null; onListDragEnd(); return; } // a swipe before the hold: let the page scroll
+      d.started = true;
+      const r = d.el.getBoundingClientRect();
+      d.dy = d.y0 - r.top; d.dx = Math.min(d.x0 - r.left, 60);
+      const name = d.el.querySelector('.row-name b, .lf-name b');
+      const icon = d.el.querySelector('.app-icon, .lf-ico');
+      d.ghost = document.createElement('div');
+      d.ghost.className = 'list-ghost';
+      d.ghost.innerHTML = (icon ? icon.outerHTML : '') + `<b>${esc(name ? name.textContent : '')}</b>`;
+      const box = d.el.closest('.list-folder');
+      if (box) d.ghost.style.setProperty('--fc', getComputedStyle(box).getPropertyValue('--fc'));
+      document.body.appendChild(d.ghost);
+      d.line = document.createElement('div'); d.line.className = 'list-drop-line'; d.line.hidden = true;
+      document.body.appendChild(d.line);
+      (d.key.startsWith('f:') ? d.el.closest('.list-folder') : d.el).classList.add('list-dragging');
+      document.body.classList.add('list-drag');
+    }
+    e.preventDefault();
+    d.ghost.style.transform = `translate(${e.clientX - d.dx}px, ${e.clientY - d.dy}px)`;
+    const tg = listDropTarget(e.clientX, e.clientY);
+    if (d.target && d.target.el !== (tg && tg.el)) d.target.el.classList.remove('list-drop-merge', 'list-drop-into');
+    d.target = tg;
+    if (!tg) { d.line.hidden = true; return; }
+    if (tg.mode === 'merge' || tg.mode === 'into') {
+      d.line.hidden = true;
+      tg.el.classList.add(tg.mode === 'merge' ? 'list-drop-merge' : 'list-drop-into');
+    } else {
+      tg.el.classList.remove('list-drop-merge', 'list-drop-into');
+      const r = tg.el.getBoundingClientRect();
+      Object.assign(d.line.style, { left: r.left + 'px', width: r.width + 'px', top: (tg.mode === 'before' ? r.top : r.bottom) - 1 + 'px' });
+      d.line.hidden = false;
+    }
+    // Scroll along near the top and bottom of the window.
+    if (e.clientY < 70) scrollBy(0, -12); else if (e.clientY > innerHeight - 70) scrollBy(0, 12);
+  }
+  function onListDragEnd() {
+    ['pointermove', 'pointerup', 'pointercancel'].forEach((n) => document.removeEventListener(n, n === 'pointermove' ? onListDragMove : onListDragEnd));
+    const d = ldrag; ldrag = null;
+    if (d) { clearTimeout(d.timer); d.el.classList.remove('list-held'); }
+    if (!d || !d.started) return;
+    ignoreNextClick();
+    d.ghost.remove(); d.line.remove();
+    document.body.classList.remove('list-drag');
+    $$('#appGrid .list-dragging, #appGrid .list-drop-merge, #appGrid .list-drop-into').forEach((x) => x.classList.remove('list-dragging', 'list-drop-merge', 'list-drop-into'));
+    if (d.target) listDrop(d.key, d.target);
+  }
+  // Put the dragged item where it was dropped, in the layout (homeItems), and save.
+  async function listDrop(key, tg) {
+    const items = homeItems();
+    if (key.startsWith('f:')) {
+      const f = items.find((it) => itemKey(it) === key); if (!f) return;
+      const rest = items.filter((it) => it !== f);
+      const at = rest.findIndex((it) => itemKey(it) === tg.key);
+      if (at < 0) return;
+      rest.splice(tg.mode === 'before' ? at : at + 1, 0, f);
+      setLayout(rest);
+      return;
+    }
+    const member = memberFromKey(key);
+    let next = without(items, key);
+    if (tg.mode === 'into') {
+      next = next.map((it) => (itemKey(it) === tg.key ? { ...it, apps: [...it.apps, member] } : it));
+      setLayout(next);
+      return;
+    }
+    if (tg.mode === 'merge') {
+      if (tg.parent) { // dropped on an app inside a folder: into that folder, after it
+        next = next.map((it) => (it.folder === tg.parent ? { ...it, apps: insertAfter(it.apps, tg.key, member) } : it));
+        setLayout(next);
+        return;
+      }
+      const res = await ask(t('A new folder with {a} and {b}. Its name:', { a: labelOfKey(tg.key), b: labelOfKey(key) }), t('Make folder'), null,
+        { value: t('New folder'), label: t('Name'), max: 40 });
+      if (!res) return;
+      const id = newFolderId(), name = String(res.value || '').trim() || t('New folder');
+      setLayout(next.map((it) => (itemKey(it) === tg.key ? { folder: id, name, apps: [memberFromKey(tg.key), member] } : it)));
+      return;
+    }
+    if (tg.parent) { // before or after an app inside a folder
+      next = next.map((it) => {
+        if (it.folder !== tg.parent) return it;
+        const apps = it.apps.filter((n) => memberKey(n) !== key);
+        const at = apps.findIndex((n) => memberKey(n) === tg.key);
+        apps.splice(at < 0 ? apps.length : tg.mode === 'before' ? at : at + 1, 0, member);
+        return { ...it, apps };
+      });
+      setLayout(next);
+      return;
+    }
+    const at = next.findIndex((it) => itemKey(it) === tg.key);
+    if (at < 0) return;
+    next.splice(tg.mode === 'before' ? at : at + 1, 0, member);
+    setLayout(next);
+  }
+  const insertAfter = (list, key, member) => { const a = list.filter((n) => memberKey(n) !== memberKey(member)); const i = a.findIndex((n) => memberKey(n) === key); a.splice(i < 0 ? a.length : i + 1, 0, member); return a; };
+  const labelOfKey = (key) => { const a = appByName(key); if (a) return prettyName(a.name); const sc = String(key).startsWith('s:') && shortcutById(key.slice(2)); return sc ? sc.name : String(key); };
+  $('#appGrid').addEventListener('pointerdown', onListDragStart, { passive: false });
   $('#appGrid').addEventListener('pointerdown', onDragStart, { passive: false });
   $('#folderGrid').addEventListener('pointerdown', onDragStart, { passive: false });
   widgetBox.addEventListener('pointerdown', onDragStart, { passive: false });
@@ -12739,6 +12880,9 @@ sudo ./install.sh</pre></div>`}` : '') +
     }
     const fo = e.target.closest('[data-folder-open]');
     if (fo) { openFolder(fo.dataset.folderOpen); return; }
+    const fm = e.target.closest('[data-folder-menu]');
+    if (fm) { const r = fm.getBoundingClientRect(); openFolderMenu(fm.dataset.folderMenu, r.right - 8, r.bottom + 4, fm); return; }
+    if (e.target.closest('[data-list-newfolder]')) { newFolderWindow(); return; }
     // A folder in the list view folds open and shut.
     const lf = e.target.closest('[data-list-fold]');
     if (lf) {
