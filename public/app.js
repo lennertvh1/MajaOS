@@ -7700,7 +7700,7 @@
       const how = p.together ? t('The disks sleep together') : t('Each disk sleeps on its own');
       return `<li class="sleep-pool"><div><div class="row-title">${esc(t('Pool {name}', { name: p.name }))} ${pill(st)}</div>
           <div class="row-sub">${esc(t(ds.length === 1 ? '{n} hard disk' : '{n} hard disks', { n: ds.length }))} · ${esc(how)}</div>
-          ${p.awake.length && p.effective ? `<div class="row-sub temp-warn">${esc(t('Kept awake by: {list}', { list: p.awake.map(tr).join(', ') }))} ${hint(t('These apps and VMs read or write on the pool, so its disks wake up again. Put their data on another pool (e.g. an SSD pool) to let these disks sleep.'))}</div>` : ''}</div>
+          ${p.awake.length && p.effective ? `<div class="row-sub">${esc(t('Can wake the disks: {list}', { list: p.awake.map(tr).join(', ') }))} ${hint(t('These apps and VMs use a folder on this pool. The disks still go to sleep when nothing reads or writes for the chosen time, but each time one of them uses the pool, the disks wake up. An app that works on the pool all the time (e.g. torrents that seed) keeps them awake.'))}</div>` : ''}</div>
         <div class="row-side btn-row"><select class="field sm" data-sleep-pool="${esc(p.name)}" aria-label="${esc(t('Sleep after') + ': ' + p.name)}">${opts(p.minutes, d.minutes)}</select>
           ${st !== 'standby' && can ? `<button class="btn sm" type="button" data-sleep-pool-now="${esc(p.name)}">${t('Sleep now')}</button>` : ''}</div></li>
         ${ds.map((x) => diskRow(x, !p.together, p.effective)).join('')}`;
