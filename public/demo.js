@@ -51,6 +51,8 @@
   }));
   // Pi-hole has its own address in the home network (macvlan, see Docker networks below).
   Object.assign(apps.find((a) => a.name === 'pihole'), { webui: 'http://192.168.1.53/admin/', ports: [] });
+  // Syncthing also listens for its devices: several ports, shown in their own column in the list view.
+  apps.find((a) => a.name === 'syncthing').ports.push({ public: 22000, private: 22000, type: 'TCP' }, { public: 22000, private: 22000, type: 'UDP' }, { public: 21027, private: 21027, type: 'UDP' });
 
   /* ---- settings: language, about and network */
   const demoSecurity = { terminal: true, terminalPassword: true, ssh: false, mcp: true, https: true };

@@ -1795,10 +1795,15 @@ details.upd-older summary { cursor: pointer; font-weight: 600; margin: 14px 0 4p
 .view-seg button { display: grid; place-items: center; padding: 6px 10px; }
 .view-seg svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; }
 .view-seg [data-view="list"] circle { fill: currentColor; stroke: none; }
-.app-grid.app-list { display: flex; flex-direction: column; gap: 6px; }
+/* One grid for the whole list (every row a subgrid), so status, address, ports, folder and buttons line up. */
+.app-grid.app-list {
+  display: grid; row-gap: 6px; column-gap: 14px;
+  grid-template-columns: minmax(200px, 2fr) max-content minmax(150px, 1.5fr) minmax(60px, max-content) minmax(60px, .7fr) max-content;
+}
+.app-list > * { grid-column: 1 / -1; }
 .app-row {
-  display: grid; grid-template-columns: minmax(200px, 2.2fr) minmax(110px, 1fr) minmax(140px, 1.6fr) minmax(70px, .8fr) auto;
-  align-items: center; gap: 14px; padding: 8px 12px 8px 8px; border-radius: 16px;
+  display: grid; grid-template-columns: subgrid;
+  align-items: center; padding: 8px 12px 8px 8px; border-radius: 16px;
   background: var(--glass); border: 1px solid var(--glass-line);
 }
 .app-row:hover { border-color: var(--accent); }
@@ -1816,6 +1821,10 @@ details.upd-older summary { cursor: pointer; font-weight: 600; margin: 14px 0 4p
 .app-row .row-status { display: flex; gap: 6px; flex-wrap: wrap; }
 .app-row .row-where { display: grid; min-width: 0; }
 .app-row .row-where span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.app-row .row-link { display: flex; align-items: center; gap: 4px; min-width: 0; width: fit-content; max-width: 100%; color: var(--text); text-decoration: none; border-radius: 4px; }
+.app-row .row-link:hover { color: var(--accent); text-decoration: underline; }
+.app-row .row-link:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.app-row .row-ports { display: grid; gap: 1px; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .app-row .row-remote { display: flex; align-items: center; gap: 4px; }
 .app-row .row-remote svg { flex: none; width: 12px; height: 12px; fill: none; stroke: currentColor; stroke-width: 2; opacity: .7; }
 .app-row .row-actions { display: flex; align-items: center; gap: 6px; justify-content: flex-end; }
@@ -1823,8 +1832,9 @@ details.upd-older summary { cursor: pointer; font-weight: 600; margin: 14px 0 4p
 .app-row.stopped .app-icon { filter: grayscale(.85); opacity: .6; }
 .app-row.busy .app-icon { animation: busy 1.2s ease-in-out infinite; }
 @media (max-width: 760px) {
-  .app-row { grid-template-columns: 1fr auto; }
-  .app-row .row-where, .app-row .row-folder { display: none; }
+  .app-grid.app-list { display: flex; flex-direction: column; gap: 6px; }
+  .app-row { grid-template-columns: 1fr auto; gap: 14px; }
+  .app-row .row-where, .app-row .row-folder, .app-row .row-ports { display: none; }
   .app-row .row-status { grid-column: 2; grid-row: 1; justify-content: flex-end; }
   .app-row .row-actions { grid-column: 1 / -1; justify-content: flex-start; }
 }

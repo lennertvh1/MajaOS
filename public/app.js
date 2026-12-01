@@ -792,16 +792,19 @@
     const pill = job ? `<span class="pill warn">${t('updating… {n}%', { n: job.percent || 0 })}</span>`
       : busy ? `<span class="pill">${esc(t(APP_ACTS[busy].noun))}…</span>`
       : `<span class="pill ${run ? 'ok' : ''}">${t(run ? 'running' : 'stopped')}</span>`;
-    const where = local ? urlHost(local) : '';
-    // The other ports (the one in the address is already shown).
+    // A stopped app still shows its address (greyed, not a link), so its ports keep their place.
+    const where = urlHost(local || webuiUrl(a.webui) || '');
+    // The other ports (the one in the address is already shown), one per line in their own column.
     const ports = (a.ports || []).filter((p) => !where.endsWith(':' + p.public) && !where.includes(':' + p.public + '/'))
-      .map((p) => `${p.public}${p.private !== p.public ? '→' + p.private : ''}${p.type === 'UDP' ? '/udp' : ''}`).join(', ');
+      .map((p) => `${p.public}${p.private !== p.public ? '→' + p.private : ''}${p.type === 'UDP' ? '/udp' : ''}`);
+    const link = (u, cls, title, icon = '') => `<a class="row-link ${cls}" href="${esc(u)}" target="_blank" rel="noopener" data-app-link="${esc(a.id)}" title="${esc(title)}">${icon}<span>${esc(urlHost(u))}</span></a>`;
     const quick = (act, txt, cls = '') => `<button class="btn sm ${cls}" type="button" data-app="${esc(a.id)}" data-action="${act}"${busy || job ? ' disabled' : ''}>${txt}</button>`;
     return `<div class="app-row${run ? '' : ' stopped'}${busy ? ' busy' : ''}${job ? ' updating' : ''}" data-item="${esc(a.name)}">
         <button class="app-open row-open" type="button" data-app="${esc(a.id)}" data-action="open" title="${esc(label)} – ${t(job ? 'click to follow the update' : url ? 'click to open' : 'click for the menu')}">
           ${iconHtml(a)}<span class="row-name"><b>${esc(label)}</b><span class="muted small">${esc(a.image || '')}</span></span></button>
         <span class="row-status">${pill}${a.update && !job ? ` <span class="pill warn">${t('update available')}</span>` : ''}</span>
-        <span class="row-where small">${where ? `<span title="${esc(t('Local address'))}">${esc(where)}</span>` : ''}${remote ? `<span class="row-remote" title="${esc(t('Remote address'))}"><svg viewBox="0 0 24 24" aria-hidden="true">${MENU_ICONS.openalt}</svg>${esc(urlHost(remote))}</span>` : ''}${ports ? `<span class="muted">${esc(ports)}</span>` : ''}</span>
+        <span class="row-where small">${local ? link(local, 'row-local', t('Local address')) : where ? `<span class="muted" title="${esc(t('The app is stopped.'))}">${esc(where)}</span>` : ''}${remote ? link(remote, 'row-remote', t('Remote address'), `<svg viewBox="0 0 24 24" aria-hidden="true">${MENU_ICONS.openalt}</svg>`) : ''}</span>
+        <span class="row-ports small muted">${ports.map((x) => `<span>${esc(x)}</span>`).join('')}</span>
         <span class="row-folder muted small">${f ? esc(folderLabel(f.name)) : ''}</span>
         <span class="row-actions">${url && run ? quick('open', t('Open'), 'primary') : ''}${run ? quick('restart', t('Restart')) : quick('start', t('Start'))}
           <button class="app-more" type="button" data-app="${esc(a.id)}" data-action="menu" aria-haspopup="menu" aria-label="${esc(t('Menu for {name}', { name: label }))}">
@@ -870,6 +873,7 @@
           ${shortcutIconHtml(s)}<span class="row-name"><b>${esc(s.name)}</b><span class="muted small">${esc(s.url)}</span></span></button>
         <span class="row-status"><span class="pill">${t('Shortcut')}</span></span>
         <span class="row-where small">${host ? `<span>${esc(host)}</span>` : ''}</span>
+        <span class="row-ports"></span>
         <span class="row-folder"></span>
         <span class="row-actions"><button class="btn sm" type="button" data-shortcut="${esc(s.id)}" data-action="menu">${t('Edit')}</button>${shortcutMore(s)}</span>
       </div>`;
@@ -12678,6 +12682,13 @@ sudo ./install.sh</pre></div>`}` : '') +
     }
     const fo = e.target.closest('[data-folder-open]');
     if (fo) { openFolder(fo.dataset.folderOpen); return; }
+    // An address in the list view: a real link (copy, middle click), a plain click opens it like the Open button.
+    const al = e.target.closest('[data-app-link]');
+    if (al && !e.ctrlKey && !e.metaKey && !e.shiftKey) {
+      const a = S.apps.find((x) => x.id === al.dataset.appLink);
+      if (a) { e.preventDefault(); openAppUrl(a, al.getAttribute('href')); }
+      return;
+    }
     // A left click opens the web interface (like in Unraid). No address or is the app off? Then the menu.
     const app = e.target.closest('[data-app]');
     if (app && !menu.contains(app)) {
