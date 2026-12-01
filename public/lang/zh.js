@@ -433,6 +433,8 @@ window.TB_LANG.zh = {
   "Claim token": "认领令牌",
   "Clear the search and choose All to arrange.": "清空搜索并选择全部，才能排列。",
   "Click + (Add Backup Disk) and choose {name} on {host}.": "点击 +（添加备份磁盘），并在 {host} 上选择 {name}。",
+  "Drag a disk to another bay to move it; on a full bay the two swap places.": "将磁盘拖到另一个硬盘位即可移动；拖到已占用的硬盘位时，两者会互换位置。",
+  "Drop the disk here to take it out of its bay.": "将磁盘放到这里，即可将其移出硬盘位。",
   "Click a bay to see the disk's details: hours, SMART, temperature and self-tests.": "点击盘位查看磁盘详情：小时数、SMART、温度和自检。",
   "click for the menu": "点击打开菜单",
   "Click New Snapshot and choose your user folder ({home}). From now on Kopia backs it up every hour while KopiaUI is running, and keeps old versions.": "点击新建快照，并选择你的用户文件夹（{home}）。只要 KopiaUI 在运行，Kopia 就会每小时备份一次，并保留旧版本。",

@@ -435,6 +435,8 @@ window.TB_LANG.nl = {
   "Claim token": "Claim-token",
   "Clear the search and choose All to arrange.": "Wis de zoekopdracht en kies Alle om te rangschikken.",
   "Click + (Add Backup Disk) and choose {name} on {host}.": "Klik op + (Voeg reservekopieschijf toe) en kies {name} op {host}.",
+  "Drag a disk to another bay to move it; on a full bay the two swap places.": "Sleep een schijf naar een andere bay om ze te verplaatsen; op een volle bay wisselen ze van plaats.",
+  "Drop the disk here to take it out of its bay.": "Laat de schijf hier los om ze uit haar bay te halen.",
   "Click a bay to see the disk's details: hours, SMART, temperature and self-tests.": "Klik op een bay om de details van de schijf te zien: uren, SMART, temperatuur en zelftesten.",
   "click for the menu": "klik voor het menu",
   "Click New Snapshot and choose your user folder ({home}). From now on Kopia backs it up every hour while KopiaUI is running, and keeps old versions.": "Klik op New Snapshot en kies je gebruikersmap ({home}). Kopia maakt er voortaan elk uur een back-up van zolang KopiaUI draait, en houdt oude versies bij.",

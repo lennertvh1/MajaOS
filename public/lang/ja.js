@@ -433,6 +433,8 @@ window.TB_LANG.ja = {
   "Claim token": "クレームトークン",
   "Clear the search and choose All to arrange.": "検索を消して「すべて」を選ぶと、並べ替えられます。",
   "Click + (Add Backup Disk) and choose {name} on {host}.": "+（Add Backup Disk）をクリックし、{host} 上の {name} を選んでください。",
+  "Drag a disk to another bay to move it; on a full bay the two swap places.": "ディスクを別のベイにドラッグして移動します。使用中のベイでは、2 台の位置が入れ替わります。",
+  "Drop the disk here to take it out of its bay.": "ここにディスクをドロップすると、ベイから外れます。",
   "Click a bay to see the disk's details: hours, SMART, temperature and self-tests.": "ベイをクリックすると、ディスクの詳細が表示されます。稼働時間、SMART、温度、セルフテストです。",
   "click for the menu": "クリックでメニュー",
   "Click New Snapshot and choose your user folder ({home}). From now on Kopia backs it up every hour while KopiaUI is running, and keeps old versions.": "New Snapshot をクリックし、ユーザーフォルダー（{home}）を選んでください。KopiaUI が動いている間、Kopia は毎時バックアップし、古い版を残します。",

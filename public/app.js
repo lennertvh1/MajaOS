@@ -3214,7 +3214,7 @@
       const title = !slot ? t('Bay {n}: empty', { n }) : d ? t('Bay {n}: {disk}', { n, disk: d.name }) : t('Bay {n}: disk missing', { n });
       const head = `<span class="tray-top"><span class="bay-no">${n}</span><span class="tray-leds" aria-hidden="true"><i class="led"></i></span></span>`;
       return `<button type="button" class="bay ${st}${slot && picked === slot.key ? ' picked' : ''}" data-bay="${n}"
-          ${edit && slot ? `draggable="true" data-key="${esc(slot.key)}"` : ''} aria-label="${esc(title)}"${edit ? '' : slot ? ` aria-pressed="${!!(sel && sel.key === slot.key)}"` : ' tabindex="-1"'}>
+          ${slot ? `draggable="true" data-key="${esc(slot.key)}"` : ''} aria-label="${esc(title)}"${edit ? '' : slot ? ` aria-pressed="${!!(sel && sel.key === slot.key)}"` : ' tabindex="-1"'}>
         ${!slot ? `<span class="slot-hole">${head}<span class="bay-empty">${edit ? t('Drop a disk here') : t('Empty')}</span></span>`
           : `<span class="tray">${head}${isSsd(d) ? `<span class="tray-ssd" aria-hidden="true"><span class="tray-ssd-drive">2.5″ SSD</span></span>` : '<span class="tray-vents" aria-hidden="true"></span>'}
             ${d ? `<span class="tray-info"><b class="bay-name">${esc(d.name)}</b>
@@ -3230,7 +3230,7 @@
       const id = 'm' + n, slot = cfg.slots[id], d = slot && byKey.get(slot.key), st = slot ? bayState(d) : 'vacant';
       const title = !slot ? t('M.2 slot {n}: empty', { n }) : d ? t('M.2 slot {n}: {disk}', { n, disk: d.name }) : t('M.2 slot {n}: disk missing', { n });
       return `<button type="button" class="m2 ${st}${slot && picked === slot.key ? ' picked' : ''}" data-bay="${id}"
-          ${edit && slot ? `draggable="true" data-key="${esc(slot.key)}"` : ''} aria-label="${esc(title)}"${edit ? '' : slot ? ` aria-pressed="${!!(sel && sel.key === slot.key)}"` : ' tabindex="-1"'}>
+          ${slot ? `draggable="true" data-key="${esc(slot.key)}"` : ''} aria-label="${esc(title)}"${edit ? '' : slot ? ` aria-pressed="${!!(sel && sel.key === slot.key)}"` : ' tabindex="-1"'}>
         <span class="m2-label">M.2 ${n}</span>
         ${!slot ? `<span class="m2-empty">${edit ? t('Drop an NVMe here') : t('Empty')}</span>`
           : `<span class="m2-stick"><span class="m2-gold" aria-hidden="true"></span><span class="m2-chip" aria-hidden="true"></span>
@@ -3245,7 +3245,7 @@
       const id = 's' + n, slot = cfg.slots[id], d = slot && byKey.get(slot.key), st = slot ? bayState(d) : 'vacant';
       const title = !slot ? t('2.5" slot {n}: empty', { n }) : d ? t('2.5" slot {n}: {disk}', { n, disk: d.name }) : t('2.5" slot {n}: disk missing', { n });
       return `<button type="button" class="sff ${st}${slot && picked === slot.key ? ' picked' : ''}" data-bay="${id}"
-          ${edit && slot ? `draggable="true" data-key="${esc(slot.key)}"` : ''} aria-label="${esc(title)}"${edit ? '' : slot ? ` aria-pressed="${!!(sel && sel.key === slot.key)}"` : ' tabindex="-1"'}>
+          ${slot ? `draggable="true" data-key="${esc(slot.key)}"` : ''} aria-label="${esc(title)}"${edit ? '' : slot ? ` aria-pressed="${!!(sel && sel.key === slot.key)}"` : ' tabindex="-1"'}>
         ${!slot ? `<span class="sff-hole"><span class="sff-no">${n}</span><span class="sff-empty">${edit ? t('Drop an SSD here') : t('Empty')}</span></span>`
           : `<span class="sff-tray"><span class="sff-no">${n}</span><span class="sff-vents" aria-hidden="true"></span>
             <span class="sff-info"><b class="bay-name">${d ? esc(d.name) : t('Disk missing')}</b>
@@ -3288,14 +3288,15 @@
           ${cfg.m2 ? `<div class="m2-row">${Array.from({ length: cfg.m2 }, (_, i) => m2Card(i + 1)).join('')}</div>` : ''}
         </div></div>
         ${edit ? '' : '<div class="disk-panel" id="diskPanel" aria-live="polite" hidden></div>'}
-        ${edit ? '' : `<p class="muted small" id="bayHint">${t('Click a bay to see the disk\'s details: hours, SMART, temperature and self-tests.')}</p>`}
+        ${edit ? '' : `<p class="muted small" id="bayHint">${t('Click a bay to see the disk\'s details: hours, SMART, temperature and self-tests.')} ${t('Drag a disk to another bay to move it; on a full bay the two swap places.')}</p>`}
         ${edit ? `<div class="bay-pool${picked && bayOf(picked) ? ' droppable' : ''}" data-unplace>
             <span class="muted small">${unplaced.length ? t('Not in a bay yet (drag a disk here to take it out of its bay):') : t('All disks are in a bay. Drag one here to take it out of its bay.')}</span>
             <div class="bay-chips">${unplaced.map((d) => `<button type="button" class="bay-chip ${bayState(d)}${picked === d.key ? ' picked' : ''}" draggable="true" data-key="${esc(d.key)}">
               <span class="bay-led" aria-hidden="true"></span><b>${esc(d.name)}</b> <span class="muted">${esc([d.model, bytes(d.size)].filter(Boolean).join(' · '))}</span>${tags(d)}</button>`).join('')}</div>
           </div>`
         : unplaced.length ? `<p class="muted small" style="margin-top:8px">${t(unplaced.length === 1 ? '{n} disk is not in a bay yet:' : '{n} disks are not in a bay yet:', { n: unplaced.length })}
-            ${unplaced.map((d) => `<button type="button" class="link-btn" data-dp-disk="${esc(d.key)}">${esc(d.name)}</button>`).join(', ')}</p>` : ''}`;
+            ${unplaced.map((d) => `<button type="button" class="link-btn" data-dp-disk="${esc(d.key)}" draggable="true" data-key="${esc(d.key)}">${esc(d.name)}</button>`).join(', ')}</p>` : ''}
+        ${edit ? '' : `<div class="bay-pool bay-out" data-unplace><span class="muted small">${t('Drop the disk here to take it out of its bay.')}</span></div>`}`;
       renderPanel();
     };
     draw();
@@ -3360,22 +3361,23 @@
       if (prefix != null) Object.keys(cfg.slots).forEach((b) => { const x = b.match(/^([ms]?)(\d+)$/); if (x && x[1] === prefix && Number(x[2]) > v) delete cfg.slots[b]; });
       cfg[k] = v; if (k !== 'm2') { cfg.model = ''; if (k !== 'ssd') delete cfg.groups; } save(); draw();
     });
-    // Dragging (mouse); on touch screens tapping works.
+    // Dragging (mouse), also without Edit layout; on touch screens tapping works in Edit layout.
     el.addEventListener('dragstart', (e) => {
-      const src = e.target.closest('[data-key]'); if (!src || !edit) return;
+      const src = e.target.closest('[data-key]'); if (!src) return;
       e.dataTransfer.setData('text/plain', src.dataset.key); e.dataTransfer.effectAllowed = 'move';
-      picked = src.dataset.key; requestAnimationFrame(() => src.classList.add('dragging'));
+      picked = src.dataset.key;
+      requestAnimationFrame(() => { src.classList.add('dragging'); if (bayOf(src.dataset.key)) el.classList.add('bays-dragging'); });
     });
-    el.addEventListener('dragend', () => { picked = null; $$('.over, .dragging', el).forEach((x) => x.classList.remove('over', 'dragging')); });
+    el.addEventListener('dragend', () => { picked = null; el.classList.remove('bays-dragging'); $$('.over, .dragging', el).forEach((x) => x.classList.remove('over', 'dragging')); });
     el.addEventListener('dragover', (e) => {
-      const target = e.target.closest('[data-bay], [data-unplace]'); if (!target || !edit) return;
+      const target = e.target.closest('[data-bay], [data-unplace]'); if (!target) return;
       e.preventDefault(); e.dataTransfer.dropEffect = 'move';
       $$('.over', el).forEach((x) => { if (x !== target) x.classList.remove('over'); }); target.classList.add('over');
     });
     el.addEventListener('dragleave', (e) => { const target = e.target.closest('.over'); if (target && !target.contains(e.relatedTarget)) target.classList.remove('over'); });
     el.addEventListener('drop', (e) => {
-      const target = e.target.closest('[data-bay], [data-unplace]'); if (!target || !edit) return;
-      e.preventDefault();
+      const target = e.target.closest('[data-bay], [data-unplace]'); if (!target) return;
+      e.preventDefault(); el.classList.remove('bays-dragging');
       const key = e.dataTransfer.getData('text/plain'); if (!key) return;
       if (target.dataset.bay) place(key, target.dataset.bay); else unplace(key);
     });

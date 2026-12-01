@@ -1394,6 +1394,7 @@ details.upd-older summary { cursor: pointer; font-weight: 600; margin: 14px 0 4p
 .tag.temp.ok { color: var(--ok); } .tag.temp.warn { color: var(--warn); } .tag.temp.bad { color: var(--bad); }
 .bay-led { width: 8px; height: 8px; border-radius: 50%; background: var(--led-off); flex: none; }
 .bay-chip.ok .bay-led { background: var(--ok); } .bay-chip.warn .bay-led { background: var(--warn); } .bay-chip.bad .bay-led { background: var(--bad); }
+.bay-out { display: none; } .bays-dragging .bay-out { display: block; }
 .bay-pool { margin-top: 12px; padding: 10px; border-radius: 12px; border: 1px dashed var(--glass-line); }
 .bay-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
 .bay-chip { display: inline-flex; align-items: center; flex-wrap: wrap; gap: 7px; padding: 6px 10px; border-radius: 10px; background: var(--glass); border: 1px solid var(--glass-line); font-size: 13px; color: inherit; }

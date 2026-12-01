@@ -433,6 +433,8 @@ window.TB_LANG.es = {
   "Claim token": "Token de reclamación",
   "Clear the search and choose All to arrange.": "Borra la búsqueda y elige Todo para ordenar.",
   "Click + (Add Backup Disk) and choose {name} on {host}.": "Haz clic en + (Añadir disco de copia de seguridad) y elige {name} en {host}.",
+  "Drag a disk to another bay to move it; on a full bay the two swap places.": "Arrastra un disco a otra bahía para moverlo; en una bahía ocupada, los dos intercambian su lugar.",
+  "Drop the disk here to take it out of its bay.": "Suelta el disco aquí para sacarlo de su bahía.",
   "Click a bay to see the disk's details: hours, SMART, temperature and self-tests.": "Haz clic en una bahía para ver los detalles del disco: horas, SMART, temperatura y autopruebas.",
   "click for the menu": "haz clic para el menú",
   "Click New Snapshot and choose your user folder ({home}). From now on Kopia backs it up every hour while KopiaUI is running, and keeps old versions.": "Haz clic en Nueva instantánea y elige tu carpeta de usuario ({home}). A partir de ahora Kopia la copia cada hora mientras KopiaUI está en marcha, y conserva versiones antiguas.",
