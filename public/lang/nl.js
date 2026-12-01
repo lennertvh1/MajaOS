@@ -3904,4 +3904,5 @@ window.TB_LANG.nl = {
   "{n} app": "{n} app",
   "Host": "Host",
   "updating…": "bijwerken…",
+  "new version\u0004update": "update",
 };

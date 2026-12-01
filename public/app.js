@@ -803,14 +803,15 @@
   // app's own address under it when it has one in that network (an own address in the home network, or a fixed one).
   function netCell(n) {
     if (!n) return '';
-    const name = n.kind === 'host' ? t('Host') : n.kind === 'none' ? t('None') : n.kind === 'bridge' ? 'bridge' : n.name;
+    const name = n.kind === 'host' ? t('Host') : n.kind === 'none' ? t('None') : n.kind === 'bridge' ? 'Bridge' : n.name;
     const ip = n.ip && (n.kind === 'own' || n.kind === 'custom') ? `<span class="muted">${esc(n.ip)}</span>` : '';
-    return `<span${n.kind === 'own' ? ' class="row-net-own"' : ''}>${esc(name)}${n.more ? ` <span class="muted">+${n.more}</span>` : ''}</span>${ip}`;
+    return `<span class="net-pill net-${n.kind}">${esc(name)}${n.more ? ` +${n.more}` : ''}</span>${ip}`;
   }
-  // The list view, like Unraid's Docker page: one table with a header, a row per app (application with its state,
-  // version, network, address, ports, start with the server, uptime, and Open/Start and the menu).
+  // The list view, arranged like Unraid's Docker page in MajaOS's own style: one card with a quiet head row, a row per
+  // app (name with its state and a waiting update under it, network, address, ports, start with the server, uptime,
+  // and Open/Start and the menu).
   // [title, the class of its cells]: narrow lists drop the same column in the head and the rows.
-  const LIST_COLS = [['Application', 'row-open'], ['Version', 'row-version'], ['Network', 'row-net'], ['Address', 'row-where'], ['Ports', 'row-ports'],
+  const LIST_COLS = [['App', 'row-open'], ['Network', 'row-net'], ['Address', 'row-where'], ['Ports', 'row-ports'],
     ['Autostart', 'row-auto'], ['Uptime', 'row-uptime'], ['', 'row-actions']];
   function listHead() {
     return `<div class="list-head" aria-hidden="true">${LIST_COLS.map(([c, cls]) => `<span class="${cls}">${c ? esc(t(c)) : ''}</span>`).join('')}</div>`;
@@ -822,10 +823,9 @@
     const state = job ? `<span class="row-state warn">${esc(t('updating… {n}%', { n: job.percent || 0 }))}</span>`
       : busy ? `<span class="row-state busy">${esc(t(APP_ACTS[busy].noun))}…</span>`
       : `<span class="row-state${run ? ' ok' : ''}">${t(run ? 'running' : 'stopped')}</span>`;
-    const version = job ? `<span class="muted">${t('updating…')}</span>`
-      : a.update ? (a.canUpdate ? `<button class="row-upd" type="button" data-app="${esc(a.id)}" data-action="update"${busy ? ' disabled' : ''}>${t('update available')}</button>` : `<span class="temp-warn">${t('update available')}</span>`)
-      : a.update === false ? `<span class="row-uptodate">${t('up to date')}</span>`
-      : `<span class="muted" title="${esc(a.updateError ? tr(a.updateError) : '')}">${t('not checked')}</span>`;
+    // Only a waiting update is worth a word next to the state (up to date is the normal case); the button that does it
+    // sits with the other buttons.
+    const upd = !job && a.update ? `<span class="row-upd" title="${esc(t('A new version is available'))}">${t('update', null, 'new version')}</span>` : '';
     // A stopped app still shows its address (greyed, not a link), so its ports keep their place.
     const where = urlHost(local || webuiUrl(a.webui) || '');
     // The other ports (the one in the address is already shown), one per line in their own column.
@@ -836,15 +836,14 @@
     const quick = (act, txt, cls = '') => `<button class="btn sm ${cls}" type="button" data-app="${esc(a.id)}" data-action="${act}"${busy || job ? ' disabled' : ''}>${txt}</button>`;
     return `<div class="app-row${run ? '' : ' stopped'}${busy ? ' busy' : ''}${job ? ' updating' : ''}" data-item="${esc(a.name)}">
         <button class="app-open row-open" type="button" data-app="${esc(a.id)}" data-action="open" title="${esc(label)} · ${esc(a.image || '')} – ${t(job ? 'click to follow the update' : url ? 'click to open' : 'click for the menu')}">
-          ${iconHtml(a)}<span class="row-name"><b>${esc(label)}</b>${state}</span></button>
-        <span class="row-version small">${version}</span>
+          ${iconHtml(a)}<span class="row-name"><b>${esc(label)}</b><span class="row-sub">${state}${upd}</span></span></button>
         <span class="row-net small">${netCell(a.network)}</span>
         <span class="row-where small">${local ? link(local, 'row-local', t('Local address')) : where ? `<span class="muted" title="${esc(t('The app is stopped.'))}">${esc(where)}</span>` : ''}${remote ? link(remote, 'row-remote', t('Remote address'), `<svg viewBox="0 0 24 24" aria-hidden="true">${MENU_ICONS.openalt}</svg>`) : ''}</span>
         <span class="row-ports small muted${fold ? ' foldable' : ''}${open ? ' open' : ''}">${fold ? `<button class="ports-toggle" type="button" data-ports-toggle="${esc(a.name)}" aria-expanded="${open}">${esc(t('{n} ports', { n: ports.length }))}</button>` : ''}${ports.map((x) => `<span>${esc(x)}</span>`).join('')}</span>
         <span class="row-auto"><button class="row-switch" type="button" role="switch" aria-checked="${a.autoStart ? 'true' : 'false'}" data-app="${esc(a.id)}" data-action="autostart"
           title="${esc(t('Start with the server'))}" aria-label="${esc(t('Start {name} with the server', { name: label }))}"${busy ? ' disabled' : ''}></button></span>
         <span class="row-uptime small muted">${run && a.started ? esc(duration(Math.max(0, (Date.now() - a.started) / 1000))) : ''}</span>
-        <span class="row-actions">${run ? (url ? quick('open', t('Open'), 'primary') : '') : quick('start', t('Start'))}
+        <span class="row-actions">${!job && a.update && a.canUpdate ? `<button class="row-upd-btn" type="button" data-app="${esc(a.id)}" data-action="update" title="${esc(t('Update to the new version'))}" aria-label="${esc(t('Update {name}', { name: label }))}"${busy ? ' disabled' : ''}><svg viewBox="0 0 24 24" aria-hidden="true">${MENU_ICONS.update}</svg></button>` : ''}${run ? (url ? quick('open', t('Open'), 'primary') : '') : quick('start', t('Start'))}
           <button class="app-more" type="button" data-app="${esc(a.id)}" data-action="menu" aria-haspopup="menu" aria-label="${esc(t('Menu for {name}', { name: label }))}">
             <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="19" cy="12" r="2"/></svg></button></span>
       </div>`;
@@ -908,8 +907,8 @@
     const host = shortcutHost(s.url);
     return `<div class="app-row shortcut-tile" data-item="s:${esc(s.id)}">
         <button class="app-open row-open" type="button" data-shortcut="${esc(s.id)}" data-action="open" title="${esc(s.name)} – ${esc(s.url)}">
-          ${shortcutIconHtml(s)}<span class="row-name"><b>${esc(s.name)}</b><span class="row-state">${t('Shortcut')}</span></span></button>
-        <span class="row-version"></span><span class="row-net"></span>
+          ${shortcutIconHtml(s)}<span class="row-name"><b>${esc(s.name)}</b><span class="row-sub"><span class="row-state">${t('Shortcut')}</span></span></span></button>
+        <span class="row-net"></span>
         <span class="row-where small">${host ? `<span>${esc(host)}</span>` : ''}</span>
         <span class="row-ports"></span><span class="row-auto"></span><span class="row-uptime"></span>
         <span class="row-actions"><button class="btn sm" type="button" data-shortcut="${esc(s.id)}" data-action="menu">${t('Edit')}</button>${shortcutMore(s)}</span>
