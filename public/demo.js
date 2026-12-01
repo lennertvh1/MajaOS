@@ -1373,7 +1373,7 @@
   }
 
   /* ---- settings, compose file and console per app */
-  const appOvr = {}, composeText = {};
+  const appOvr = { jellyfin: { remote: 'https://jellyfin.example.com' } }, composeText = {};
   const findApp = (id) => { const a = apps.find((x) => x.id === decodeURIComponent(id)); if (!a) throw err('This app does not exist (anymore).', 404); return a; };
   const resolvePorts = (tpl, ports) => tpl.replace(/\[PORT:(\d+)\]/g, (_, p) => { const x = ports.find((q) => String(q.private) === p); return x ? String(x.public) : p; });
   // Form per service, in the same shape as lib/composeform.js serviceForm() returns.
@@ -3376,7 +3376,7 @@
     await wait(rnd(120, 300));
     { const r = path.includes('/snapshots') ? snapRoute('GET', path) : path.startsWith('/api/sysbackups') ? sysRoute('GET', path) : undefined; if (r !== undefined) return r; }
     userGate('GET', path);
-    if (path === '/api/config') return { account: demoWho.name || acct.user, role: demoWho.role, demo: true, needsLogin: false, ollama: demoAiCfg().provider === 'ollama', language: demoLang(), clock: demoClock(), experience: demoExperience(), port: demoWebPort(), onboarding: !onbDone(), setup: !onbDone(), loginUser: true };
+    if (path === '/api/config') return { account: demoWho.name || acct.user, role: demoWho.role, demo: true, needsLogin: false, ollama: demoAiCfg().provider === 'ollama', language: demoLang(), clock: demoClock(), experience: demoExperience(), port: demoWebPort(), onboarding: !onbDone(), setup: !onbDone(), loginUser: true, serverIp: '192.168.1.10' };
     if (path === '/api/remote') return demoRemoteView();
     if (path === '/api/share-links') return { links: demoLinks.filter((row) => !row.expires || row.expires > Date.now()).map(demoLinkUrl) };
     if (path === '/api/install/disks') return copy(instDisks);
@@ -3432,13 +3432,13 @@
     if (path === '/api/overview') return overview();
     if (path === '/api/apps') {
       const upd = updStates();
-      return apps.map((a) => { const o = appOvr[a.name] || {}; return { ...copy(a), webui: o.webui ? resolvePorts(o.webui, a.ports) : a.webui, icon: o.icon || a.icon, updateJob: upd[a.name] || null }; });
+      return apps.map((a) => { const o = appOvr[a.name] || {}; return { ...copy(a), webui: o.webui ? resolvePorts(o.webui, a.ports) : a.webui, icon: o.icon || a.icon, remote: o.remote || null, updateJob: upd[a.name] || null }; });
     }
     const ms = path.match(/^\/api\/apps\/([^/]+)\/settings$/);
     if (ms) {
       const a = findApp(ms[1]), o = appOvr[a.name] || {};
       return { name: a.name, image: a.image, ports: copy(a.ports), restartPolicy: a.autoStart ? 'unless-stopped' : 'no', autoStart: a.autoStart,
-        webui: o.webui || '', webuiDefault: '', webuiAuto: a.webui, icon: o.icon || '', iconDefault: a.icon || '', label: o.label || '',
+        webui: o.webui || '', webuiDefault: '', webuiAuto: a.webui, icon: o.icon || '', iconDefault: a.icon || '', label: o.label || '', remote: o.remote || '',
         compose: a.compose ? { project: a.compose, files: ['/opt/stacks/' + a.compose + '/compose.yaml'], file: '/opt/stacks/' + a.compose + '/compose.yaml',
           workingDir: '/opt/stacks/' + a.compose, editable: true, service: a.name, text: composeText[a.compose] || demoCompose(a), form: demoForm(a),
           dockerNetworks: dnets.filter((n) => !n.builtin).map((n) => ({ name: n.name, driver: n.driver, subnet: n.subnet })).sort((x, y) => x.name.localeCompare(y.name)) } : null };
@@ -3826,6 +3826,11 @@
       const o = { ...(appOvr[a.name] || {}) };
       if ('webui' in body) { if (w) o.webui = w; else delete o.webui; }
       if ('icon' in body) { if (ic) o.icon = ic; else delete o.icon; }
+      if ('remote' in body) {
+        const r = String(body.remote || '').trim();
+        if (r && (!/^https?:\/\/[^\s/?#]+/i.test(r) || r.length > 500 || /[\s<>"]/.test(r))) throw err('The remote address must be a full address that starts with http:// or https://, e.g. https://jellyfin.example.com.');
+        if (r) o.remote = r; else delete o.remote;
+      }
       if ('label' in body) {
         const l = String(body.label || '').replace(/\s+/g, ' ').trim();
         if (l.length > 40) throw err('Choose a name of at most 40 characters.');

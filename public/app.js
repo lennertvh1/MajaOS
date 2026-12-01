@@ -116,7 +116,16 @@
   }
   const PALETTE = ['#2f6f9f', '#3e8e7e', '#7a5ea8', '#b05a3c', '#3d7a3a', '#a2457a', '#4f5fb3', '#8a6d1f', '#26738a', '#9b4d4d'];
   function colorFor(name) { let h = 0; for (const c of name) h = (h * 31 + c.charCodeAt(0)) >>> 0; return PALETTE[h % PALETTE.length]; }
-  function webuiUrl(tpl) { return tpl ? tpl.replace(/\[IP\]/g, location.hostname || 'localhost') : null; }
+  // [IP] = the server's address in the home network. Opened through a public domain (remote access), location.hostname
+  // is that domain and the app's port isn't reachable there, so the server's own address (/api/config serverIp) is used.
+  const localHost = () => (S.config && S.config.serverIp) || location.hostname || 'localhost';
+  function webuiUrl(tpl) { return tpl ? tpl.replace(/\[IP\]/g, localHost()) : null; }
+  // Is this page opened from outside the home network? An address, a name without dots or a local name means home.
+  function onRemote() {
+    const h = location.hostname || '';
+    if (!h || h === localHost() || !h.includes('.') || h.includes(':') || /^\d+\.\d+\.\d+\.\d+$/.test(h)) return false;
+    return !/\.(local|lan|home|internal|localdomain|home\.arpa)$/i.test(h);
+  }
 
   /* ------------------------------------------------------------ API */
   // The server can't be reached (it restarts, the network changed, or its certificate changed and the browser refuses
@@ -779,10 +788,11 @@
   function appRow(a) {
     const label = prettyName(a.name), run = isRunning(a);
     const busy = S.appBusy[a.id], job = updating(a), url = appUrl(a), f = folderOf(a.name);
+    const local = localUrl(a), remote = remoteUrl(a);
     const pill = job ? `<span class="pill warn">${t('updating… {n}%', { n: job.percent || 0 })}</span>`
       : busy ? `<span class="pill">${esc(t(APP_ACTS[busy].noun))}…</span>`
       : `<span class="pill ${run ? 'ok' : ''}">${t(run ? 'running' : 'stopped')}</span>`;
-    const where = url ? url.replace(/^https?:\/\//, '').replace(/\/$/, '') : '';
+    const where = local ? urlHost(local) : '';
     // The other ports (the one in the address is already shown).
     const ports = (a.ports || []).filter((p) => !where.endsWith(':' + p.public) && !where.includes(':' + p.public + '/'))
       .map((p) => `${p.public}${p.private !== p.public ? '→' + p.private : ''}${p.type === 'UDP' ? '/udp' : ''}`).join(', ');
@@ -791,7 +801,7 @@
         <button class="app-open row-open" type="button" data-app="${esc(a.id)}" data-action="open" title="${esc(label)} – ${t(job ? 'click to follow the update' : url ? 'click to open' : 'click for the menu')}">
           ${iconHtml(a)}<span class="row-name"><b>${esc(label)}</b><span class="muted small">${esc(a.image || '')}</span></span></button>
         <span class="row-status">${pill}${a.update && !job ? ` <span class="pill warn">${t('update available')}</span>` : ''}</span>
-        <span class="row-where small">${where ? `<span>${esc(where)}</span>` : ''}${ports ? `<span class="muted">${esc(ports)}</span>` : ''}</span>
+        <span class="row-where small">${where ? `<span title="${esc(t('Local address'))}">${esc(where)}</span>` : ''}${remote ? `<span class="row-remote" title="${esc(t('Remote address'))}"><svg viewBox="0 0 24 24" aria-hidden="true">${MENU_ICONS.openalt}</svg>${esc(urlHost(remote))}</span>` : ''}${ports ? `<span class="muted">${esc(ports)}</span>` : ''}</span>
         <span class="row-folder muted small">${f ? esc(folderLabel(f.name)) : ''}</span>
         <span class="row-actions">${url && run ? quick('open', t('Open'), 'primary') : ''}${run ? quick('restart', t('Restart')) : quick('start', t('Start'))}
           <button class="app-more" type="button" data-app="${esc(a.id)}" data-action="menu" aria-haspopup="menu" aria-label="${esc(t('Menu for {name}', { name: label }))}">
@@ -2436,12 +2446,19 @@
     start: { noun: 'Start', done: 'Started' }, stop: { noun: 'Stop', done: 'Stopped' },
     restart: { noun: 'Restart', done: 'Restarted' }, update: { noun: 'Update', done: 'Updated' },
   };
-  const appUrl = (a) => (isRunning(a) ? webuiUrl(a.webui) : null);
+  // An app has its local address (webui) and maybe a remote one (set in its settings). Clicking opens the remote one only
+  // when this page is opened from outside the home network; without a remote address always the local one.
+  const localUrl = (a) => (isRunning(a) ? webuiUrl(a.webui) : null);
+  const remoteUrl = (a) => (isRunning(a) && a.remote ? a.remote : null);
+  const appUrl = (a) => (onRemote() && remoteUrl(a)) || localUrl(a) || remoteUrl(a);
+  // The address that isn't opened by a click, for *Open at …* in the menu.
+  const otherUrl = (a) => { const u = appUrl(a), l = localUrl(a), r = remoteUrl(a); return l && r ? (u === r ? l : r) : null; };
+  const urlHost = (u) => String(u || '').replace(/^https?:\/\//, '').replace(/\/$/, '');
   const appPath = (a, suffix = '') => '/api/apps/' + encodeURIComponent(a.id) + suffix;
 
-  function openAppUrl(a) {
-    const url = appUrl(a); if (!url) return;
-    if (api !== realApi) { toast(t('In the demo this opens {name} at {url}', { name: prettyName(a.name), url: url.replace(location.hostname || 'localhost', t('your server')) })); return; }
+  function openAppUrl(a, url = appUrl(a)) {
+    if (!url) return;
+    if (api !== realApi) { toast(t('In the demo this opens {name} at {url}', { name: prettyName(a.name), url: url.replace(localHost(), t('your server')) })); return; }
     window.open(url, '_blank', 'noopener');
   }
 
@@ -2456,6 +2473,7 @@
     snapshot: '<path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/>',
     snapshots: '<path d="M4 12a8 8 0 1 0 2.3-5.7M4 4v5h5M12 8v4l3 2"/>',
     open: '<path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/>',
+    openalt: '<circle cx="12" cy="12" r="8.5"/><path d="M3.5 12h17M12 3.5c2.3 2.4 3.4 5.2 3.4 8.5s-1.1 6.1-3.4 8.5c-2.3-2.4-3.4-5.2-3.4-8.5s1.1-6.1 3.4-8.5z"/>',
     start: '<path d="M7 5l12 7-12 7z"/>', 'start-console': '<path d="M3 5h18v12H3zM8 21h8M12 17v4M10 8.5l4.5 2.5-4.5 2.5z"/>', stop: '<rect x="6" y="6" width="12" height="12" rx="1.5"/>',
     restart: '<path d="M20 12a8 8 0 1 1-2.3-5.7M20 4v5h-5"/>', update: '<path d="M12 4v11M7 10l5 5 5-5M5 20h14"/>',
     logs: '<path d="M6 4h9l4 4v12H6zM9 12h7M9 16h7M9 8h3"/>', updlog: '<path d="M12 4v11M7 10l5 5 5-5M5 20h14"/>', console: '<path d="M4 5h16v14H4zM7 10l3 2-3 2M12 15h5"/>',
@@ -2494,7 +2512,7 @@
   function openAppMenu(a, x, y, opener) {
     const run = isRunning(a), busy = S.appBusy[a.id];
     const items = [
-      appUrl(a) && ['open', t('Open')], '-',
+      appUrl(a) && ['open', t('Open')], otherUrl(a) && ['openalt', t('Open at {address}', { address: urlHost(otherUrl(a)) })], '-',
       !run && ['start', t('Start')], run && ['restart', t('Restart')], run && ['stop', t('Stop'), 'danger'],
       a.canUpdate && !updating(a) && (a.update ? ['update', t('Update to the new version'), 'accent'] : ['update', t('Update')]),
       a.updateJob && ['updlog', updating(a) ? t('Update progress') : t('Update log')],
@@ -2637,6 +2655,7 @@
   async function appCommand(a, act) {
     const label = prettyName(a.name);
     if (act === 'open') return openAppUrl(a);
+    if (act === 'openalt') return openAppUrl(a, otherUrl(a));
     if (act === 'logs') return logWindow(a);
     if (act === 'update') return startAppUpdate(a);
     if (act === 'updlog') return updateLogWindow(a);
@@ -2804,6 +2823,8 @@
           <input class="field" name="webui" value="${esc(s.webui)}" placeholder="${esc(s.webuiDefault || s.webuiAuto || 'http://[IP]:[PORT:8080]/')}" autocomplete="off" spellcheck="false">
           <small>${t('This opens when you click the app. {ip} becomes the address of your server, {port} the port on the server that is mapped to port 80 in the app.', { ip: '<code>[IP]</code>', port: '<code>[PORT:80]</code>' })}
             ${t('Leave empty = automatic ({value}).', { value: esc(s.webuiDefault || s.webuiAuto || t('none')) })}</small></label>
+        <label class="fld"><span>${t('Remote address')} ${hint(t('The address of this app from outside your home network, e.g. through a reverse proxy or tunnel. When you open MajaOS through its public address, a click on the app opens this one. Leave empty = only the local address.'))}</span>
+          <input class="field" name="remote" type="url" value="${esc(s.remote || '')}" placeholder="https://${esc(a.name)}.example.com" maxlength="500" autocomplete="off" spellcheck="false"></label>
         <label class="fld"><span>${t('Icon')} ${hint(t('Address of an image. Leave empty = automatic.'))}</span>
           <input class="field" name="icon" value="${esc(s.icon)}" placeholder="${esc(s.iconDefault || 'https://…/logo.png')}" autocomplete="off" spellcheck="false">
           </label>
@@ -2832,7 +2853,7 @@
       const err = $('.form-error', form), btn = $('[type=submit]', form);
       err.textContent = ''; btn.disabled = true;
       try {
-        await api.post(appPath(a, '/settings'), { label: form.elements.label.value, webui: form.elements.webui.value, icon: form.elements.icon.value, autoStart: form.elements.autoStart.checked });
+        await api.post(appPath(a, '/settings'), { label: form.elements.label.value, webui: form.elements.webui.value, remote: form.elements.remote.value, icon: form.elements.icon.value, autoStart: form.elements.autoStart.checked });
         toast(t('Saved: {name}', { name: label }));
         await loadApps().catch(() => {});
       } catch (ex) { err.textContent = t('Saving failed: {error}', { error: ex.message }); }
@@ -12608,7 +12629,7 @@ sudo ./install.sh</pre></div>`}` : '') +
   // Open the demo dashboard directly; the welcome wizard can still be opened from Settings.
   function useDemo() {
     api = translatedApi(window.MajaOSDemo);
-    S.config = { demo: true, ollama: true, terminal: true, passwordEnabled: true, loginUser: true, clock: demoClock(), experience: demoExperience(), port: demoWebPort(), onboarding: !demoOnboarded(), setup: !demoOnboarded() };
+    S.config = { demo: true, ollama: true, terminal: true, passwordEnabled: true, loginUser: true, clock: demoClock(), experience: demoExperience(), port: demoWebPort(), onboarding: !demoOnboarded(), setup: !demoOnboarded(), serverIp: '192.168.1.10' };
     applyExperienceLevel();
     startDesk();
   }

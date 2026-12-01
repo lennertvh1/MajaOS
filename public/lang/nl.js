@@ -3888,4 +3888,9 @@ window.TB_LANG.nl = {
   "Everything is encrypted before it is stored.": "Alles wordt versleuteld voor het opgeslagen wordt.",
   "There is no pool to prepare the backup on. Create a pool under Storage first.": "Er is geen pool om de back-up op klaar te maken. Maak eerst een pool aan bij Opslag.",
   "Sending failed: {error}": "Versturen lukte niet: {error}",
+  "Open at {address}": "Openen via {address}",
+  "Local address": "Lokaal adres",
+  "Remote address": "Extern adres",
+  "The address of this app from outside your home network, e.g. through a reverse proxy or tunnel. When you open MajaOS through its public address, a click on the app opens this one. Leave empty = only the local address.": "Het adres van deze app van buiten je thuisnetwerk, bv. via een reverse proxy of tunnel. Open je MajaOS via zijn publieke adres, dan opent een klik op de app dit adres. Leeg = alleen het lokale adres.",
+  "The remote address must be a full address that starts with http:// or https://, e.g. https://jellyfin.example.com.": "Het externe adres moet een volledig adres zijn dat begint met http:// of https://, bv. https://jellyfin.example.com.",
 };

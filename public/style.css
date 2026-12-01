@@ -1816,6 +1816,8 @@ details.upd-older summary { cursor: pointer; font-weight: 600; margin: 14px 0 4p
 .app-row .row-status { display: flex; gap: 6px; flex-wrap: wrap; }
 .app-row .row-where { display: grid; min-width: 0; }
 .app-row .row-where span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.app-row .row-remote { display: flex; align-items: center; gap: 4px; }
+.app-row .row-remote svg { flex: none; width: 12px; height: 12px; fill: none; stroke: currentColor; stroke-width: 2; opacity: .7; }
 .app-row .row-actions { display: flex; align-items: center; gap: 6px; justify-content: flex-end; }
 .app-row .app-more { position: static; opacity: 1; }
 .app-row.stopped .app-icon { filter: grayscale(.85); opacity: .6; }

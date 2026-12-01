@@ -264,6 +264,7 @@ async function handleApi(req, res, url) {
       terminal: settings.getSettings().terminal, terminalPassword: settings.getSettings().terminalPassword && passwordEnabled(),
       onboarding: needsSetup() || (!!session(req) && session(req).role === 'owner' && !onboarding.getState().done), // show the welcome wizard
       account: session(req) ? session(req).name : null, role: session(req) ? session(req).role : null,
+      serverIp: isAuthed(req) ? issue.homeIpv4() : null, // [IP] in an app's address: also right when MajaOS is opened through its public domain
     });
   }
   // First time: create an account (user name + password). Only possible while there is none yet.
