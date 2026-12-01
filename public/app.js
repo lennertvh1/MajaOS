@@ -915,23 +915,40 @@
       </div>`;
   }
   function homeListRows() {
+    // Each folder gets its own colour, in the order of the list, so two folders never look alike.
+    const FOLDER_COLORS = ['--pool-1', '--pool-2', '--pool-3', '--pool-4', '--pool-5'];
+    let folderNo = 0;
     return homeItems().flatMap((it) => {
       if (typeof it === 'string') { const a = appByName(it); return a ? [appRow(a)] : []; }
       if (it && it.heading) return it.name ? [`<h3 class="list-heading">${esc(it.name)}</h3>`] : [];
       if (it && it.page) return [pageRow(it.page)];
       if (it && it.shortcut) { const s = shortcutById(it.shortcut); return s ? [shortcutRow(s)] : []; }
       if (it && it.apps) {
-        // A folder is a group in the list: its name over its apps, like a folder row on Unraid's Docker page.
+        // A folder is its own tinted block in the list, with a coloured bar on the left: a head (icon, name, how many
+        // apps and how many run, fold) and its apps under it. Folded folders are kept per device.
+        const apps = it.apps.map((n) => (n && n.page ? null : appByName(n))).filter(Boolean);
         const rows = it.apps.flatMap((n) => {
           if (n && n.page) return [pageRow(n.page)];
           const a = appByName(n);
           return a ? [appRow(a)] : [];
         });
-        return rows.length ? [`<div class="list-group"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg><b>${esc(folderLabel(it.name))}</b><span class="muted small">${esc(t(rows.length === 1 ? '{n} app' : '{n} apps', { n: rows.length }))}</span></div>`, ...rows] : [];
+        if (!rows.length) return [];
+        const folded = listFolded().has(it.folder), on = apps.filter(isRunning).length, upd = apps.filter((a) => a.update).length;
+        const icons = apps.slice(0, 4).map((a) => iconHtml(a)).join('');
+        return [`<div class="list-folder${folded ? ' folded' : ''}" style="--fc:var(${FOLDER_COLORS[folderNo++ % FOLDER_COLORS.length]})" data-list-folder="${esc(it.folder)}">
+          <div class="list-folder-head">
+            <button class="lf-toggle" type="button" data-list-fold="${esc(it.folder)}" aria-expanded="${!folded}">
+              <span class="lf-ico"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg></span>
+              <span class="lf-name"><b>${esc(folderLabel(it.name))}</b><span class="muted small">${esc(t('{n} apps', { n: apps.length }))} · ${esc(t('{n} running', { n: on }))}${upd ? ` · <span class="lf-upd">${esc(t(upd === 1 ? '{n} update' : '{n} updates', { n: upd }))}</span>` : ''}</span></span>
+              <span class="lf-icons" aria-hidden="true">${icons}</span>
+              <span class="lf-chev" aria-hidden="true"></span>
+            </button>
+          </div>${rows.join('')}</div>`];
       }
       return [];
     }).join('');
   }
+  const listFolded = () => { try { return new Set(JSON.parse(localStorage.getItem('tb-list-folded') || '[]')); } catch (e) { return new Set(); } };
   function appTile(a) {
     const label = prettyName(a.name);
     const busy = S.appBusy[a.id], job = updating(a);
@@ -12722,6 +12739,16 @@ sudo ./install.sh</pre></div>`}` : '') +
     }
     const fo = e.target.closest('[data-folder-open]');
     if (fo) { openFolder(fo.dataset.folderOpen); return; }
+    // A folder in the list view folds open and shut.
+    const lf = e.target.closest('[data-list-fold]');
+    if (lf) {
+      const set = listFolded(), id = lf.dataset.listFold, fold = !set.has(id);
+      if (fold) set.add(id); else set.delete(id);
+      try { localStorage.setItem('tb-list-folded', JSON.stringify([...set])); } catch (ex) { /* private mode */ }
+      lf.closest('.list-folder').classList.toggle('folded', fold);
+      lf.setAttribute('aria-expanded', String(!fold));
+      return;
+    }
     // The folded port list of an app in the list view.
     const pt = e.target.closest('[data-ports-toggle]');
     if (pt) {

@@ -1812,10 +1812,30 @@ details.upd-older summary { cursor: pointer; font-weight: 600; margin: 14px 0 4p
 .app-row .app-icon .dot { display: none; } /* the state is written under the name */
 .app-row .row-auto { justify-self: center; }
 .app-list .list-head .row-auto { text-align: center; }
-.app-list .list-group { display: flex; align-items: center; gap: 8px; margin: 10px 10px 4px; padding: 6px 10px; border-radius: 10px;
-  background: color-mix(in srgb, var(--accent) 8%, transparent); }
-.app-list .list-group svg { width: 16px; height: 16px; fill: none; stroke: var(--accent); stroke-width: 1.8; }
-.app-list .list-group b { font-size: 13.5px; }
+.app-list .list-folder { display: grid; grid-template-columns: subgrid; margin: 8px 10px; padding-bottom: 4px; border-radius: 14px;
+  background: color-mix(in srgb, var(--fc) 7%, transparent); border: 1px solid color-mix(in srgb, var(--fc) 22%, transparent);
+  box-shadow: inset 4px 0 0 var(--fc); overflow: hidden; }
+.app-list .list-folder > * { grid-column: 1 / -1; }
+.app-list .list-folder.folded { padding-bottom: 0; }
+.app-list .list-folder.folded > .app-row { display: none; }
+.list-folder-head { padding: 4px 6px 4px 10px; }
+.list-folder:not(.folded) .list-folder-head { border-bottom: 1px solid color-mix(in srgb, var(--fc) 18%, transparent); }
+.lf-toggle { all: unset; cursor: pointer; display: flex; align-items: center; gap: 12px; width: 100%; box-sizing: border-box; padding: 6px 8px; border-radius: 10px; }
+.lf-toggle:hover { background: color-mix(in srgb, var(--fc) 9%, transparent); }
+.lf-toggle:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.lf-ico { width: 34px; height: 34px; border-radius: 10px; display: grid; place-items: center; flex: none; background: var(--fc); color: #fff; }
+.lf-ico svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linejoin: round; }
+.lf-name { display: grid; min-width: 0; }
+.lf-name b { font-size: 14.5px; }
+.lf-upd { color: var(--warn); font-weight: 600; }
+.lf-icons { display: flex; margin-left: auto; }
+.lf-icons .app-icon { width: 22px; height: 22px; border-radius: 6px; font-size: 10px; margin-left: -6px; box-shadow: 0 0 0 2px var(--glass-strong); }
+.lf-icons .app-icon .dot, .lf-icons .app-icon .upd-badge, .lf-icons .app-icon .app-prog { display: none; }
+.lf-icons .app-icon img { padding: 3px; }
+.list-folder:not(.folded) .lf-icons { display: none; }
+.lf-chev { width: 7px; height: 7px; margin: 0 8px 0 auto; border-right: 2px solid var(--muted); border-bottom: 2px solid var(--muted); transform: rotate(45deg); transition: transform .15s; flex: none; }
+.list-folder.folded .lf-chev { transform: rotate(-45deg); margin-left: 12px; }
+.list-folder .app-row + .app-row::before { border-top-color: color-mix(in srgb, var(--fc) 16%, transparent); }
 .app-list .list-heading { padding: 14px 18px 4px; margin: 0; }
 .app-list > .empty { padding: 18px; }
 .app-row .row-sub { display: flex; align-items: center; gap: 8px; min-width: 0; font-size: 12px; }

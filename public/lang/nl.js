@@ -3905,4 +3905,5 @@ window.TB_LANG.nl = {
   "Host": "Host",
   "updating…": "bijwerken…",
   "new version\u0004update": "update",
+  "{n} running": "{n} actief",
 };
