@@ -5183,7 +5183,12 @@
         <div class="disk-side"><b>${esc(bytes(d.size))}</b><span class="${tempClass(d.temp)}">${d.temp != null ? d.temp + ' °C' : t('Standby')}</span></div>
       </li>`;
     };
-    const diskList = (disks, members) => `<div class="sub-head">${t('Disks')}</div><ul class="disk-list">${disks.map((d) => diskItem(d, (members || []).find((m) => m.device === d.name))).join('')}</ul>`;
+    // A pool's disks fold away with a click on their heading; which pools are folded is kept per device.
+    let foldedPools = new Set();
+    try { foldedPools = new Set(JSON.parse(localStorage.getItem('tb-pool-folded') || '[]')); } catch (e) { /* private mode */ }
+    const diskList = (disks, members, pool) => `<details class="pool-disks" data-pool-disks="${esc(pool)}"${foldedPools.has(pool) ? '' : ' open'}>
+      <summary class="sub-head">${t('Disks')} <span class="pool-disks-n">${nf0.format(disks.length)}</span></summary>
+      <ul class="disk-list">${disks.map((d) => diskItem(d, (members || []).find((m) => m.device === d.name))).join('')}</ul></details>`;
     const poolHead = (p, kindLabel, detail) => {
       const [label, cls] = poolHealth(p.health);
       return `<header class="pool-head"><span class="pool-ico">${POOL_ICON}</span>
@@ -5237,7 +5242,7 @@
           <label class="mx-sched small muted">${t('Update automatically')}
             <select class="field sm" data-mx-sched>${[['hourly', t('Every hour')], ['daily', t('Every night')], ['weekly', t('Every week')], ['manual', t('Only by hand')]].map(([k, l]) => `<option value="${k}"${k === every ? ' selected' : ''}>${esc(l)}</option>`).join('')}</select></label>` : ''}
           ${sleepBtn(p)}<span class="grow"></span><button class="btn sm danger" type="button" data-mx-act="remove">${t('Remove pool')}</button></div>
-        ${diskList(disks, p.members)}
+        ${diskList(disks, p.members, p.name)}
       </section>`;
     };
     const poolBlock = (p) => {
@@ -5254,7 +5259,7 @@
           <button class="btn sm" type="button" data-zp-act="rename">${t('Rename')}</button>
           <button class="btn sm" type="button" data-zp-act="export">${t('Disconnect')}</button>
           ${sleepBtn(p)}<span class="grow"></span><button class="btn sm danger" type="button" data-zp-act="destroy">${t('Delete pool')}</button></div>
-        ${diskList(disks)}
+        ${diskList(disks, null, p.name)}
       </section>`;
     };
     // The boot drive (Debian starts from it) is never a disk for a pool: it stays out of this list, the bays still show it.
@@ -5359,6 +5364,13 @@
       }).catch(() => {});
     };
     s.pools.filter((p) => p.kind === 'mixed' && p.job && !p.job.done).forEach((p) => follow(p.name));
+    // 'toggle' doesn't bubble: listen in the capture phase.
+    $('#poolsBox').addEventListener('toggle', (e) => {
+      const d = e.target.closest && e.target.closest('[data-pool-disks]');
+      if (!d || d !== e.target) return;
+      if (d.open) foldedPools.delete(d.dataset.poolDisks); else foldedPools.add(d.dataset.poolDisks);
+      try { localStorage.setItem('tb-pool-folded', JSON.stringify([...foldedPools])); } catch (ex) { /* private mode */ }
+    }, true);
     $('#poolsBox').addEventListener('click', (e) => {
       if (!e.target.closest('[data-sleep-link]')) return;
       scrollToSleep = true; goSettings('settings/storage');

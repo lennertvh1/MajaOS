@@ -2074,6 +2074,14 @@ body.role-user #desk, body.role-user .topnav [data-open]:not([data-open="files"]
 .pool-acts { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 14px; padding-top: 14px; border-top: 1px solid var(--glass-line); }
 .pool-acts .grow { flex: 1; }
 .sub-head { margin: 16px 0 6px; font-size: 12px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
+.pool-disks > summary.sub-head { cursor: pointer; list-style: none; display: flex; align-items: center; gap: 6px; width: fit-content; border-radius: 6px; }
+.pool-disks > summary::-webkit-details-marker { display: none; }
+.pool-disks > summary.sub-head::before { content: ''; width: 6px; height: 6px; border-right: 2px solid currentColor; border-bottom: 2px solid currentColor; transform: rotate(-45deg); transition: transform .15s; margin-right: 2px; }
+.pool-disks[open] > summary.sub-head::before { transform: rotate(45deg); }
+.pool-disks > summary.sub-head:hover { color: var(--text); }
+.pool-disks > summary.sub-head:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.pool-disks-n { font-weight: 600; padding: 0 6px; border-radius: 999px; background: var(--glass-line); color: var(--text); letter-spacing: 0; }
+.pool-disks:not([open]) > summary.sub-head { margin-bottom: 0; }
 .disk-list { list-style: none; margin: 0; padding: 0; border: 1px solid var(--glass-line); border-radius: 14px; overflow: hidden; }
 .pool-card.loose .disk-list, .pool-card.plain .disk-list { border: 0; }
 .disk-item { display: grid; grid-template-columns: 36px 1fr auto; align-items: center; gap: 12px; padding: 10px 12px; }
