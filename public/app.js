@@ -784,6 +784,20 @@
     syncHomeGrid(homeItems());
     if (S.folder) renderFolder();
   }
+  // Published ports as short labels: following ports with the same protocol (and the same offset inside the app) become
+  // one range, "25565–25575" or "8000–8001→80–81", UDP with "/udp".
+  function portRanges(list) {
+    const sorted = [...list].sort((x, y) => String(x.type).localeCompare(String(y.type)) || x.public - y.public);
+    const out = [];
+    for (const p of sorted) {
+      const last = out[out.length - 1];
+      if (last && last.type === p.type && p.public === last.to + 1 && p.private === last.pto + 1) { last.to = p.public; last.pto = p.private; }
+      else if (!last || last.type !== p.type || last.to !== p.public || last.pto !== p.private) out.push({ type: p.type, from: p.public, to: p.public, pfrom: p.private, pto: p.private });
+    }
+    const span = (a, b) => (a === b ? String(a) : a + '–' + b);
+    return out.map((r) => span(r.from, r.to) + (r.pfrom !== r.from ? '→' + span(r.pfrom, r.pto) : '') + (String(r.type).toUpperCase() === 'UDP' ? '/udp' : ''));
+  }
+  const portsOpen = () => { try { return new Set(JSON.parse(localStorage.getItem('tb-ports-open') || '[]')); } catch (e) { return new Set(); } };
   // A row in the list view: icon, name and image, status, address and ports, folder, and quick buttons.
   function appRow(a) {
     const label = prettyName(a.name), run = isRunning(a);
@@ -795,8 +809,9 @@
     // A stopped app still shows its address (greyed, not a link), so its ports keep their place.
     const where = urlHost(local || webuiUrl(a.webui) || '');
     // The other ports (the one in the address is already shown), one per line in their own column.
-    const ports = (a.ports || []).filter((p) => !where.endsWith(':' + p.public) && !where.includes(':' + p.public + '/'))
-      .map((p) => `${p.public}${p.private !== p.public ? '→' + p.private : ''}${p.type === 'UDP' ? '/udp' : ''}`);
+    const ports = portRanges((a.ports || []).filter((p) => !where.endsWith(':' + p.public) && !where.includes(':' + p.public + '/')));
+    // A long list (e.g. a game server with a range per world) folds into one line; open/closed is kept per app.
+    const fold = ports.length > 3, open = fold && portsOpen().has(a.name);
     const link = (u, cls, title, icon = '') => `<a class="row-link ${cls}" href="${esc(u)}" target="_blank" rel="noopener" data-app-link="${esc(a.id)}" title="${esc(title)}">${icon}<span>${esc(urlHost(u))}</span></a>`;
     const quick = (act, txt, cls = '') => `<button class="btn sm ${cls}" type="button" data-app="${esc(a.id)}" data-action="${act}"${busy || job ? ' disabled' : ''}>${txt}</button>`;
     return `<div class="app-row${run ? '' : ' stopped'}${busy ? ' busy' : ''}${job ? ' updating' : ''}" data-item="${esc(a.name)}">
@@ -804,7 +819,7 @@
           ${iconHtml(a)}<span class="row-name"><b>${esc(label)}</b><span class="muted small">${esc(a.image || '')}</span></span></button>
         <span class="row-status">${pill}${a.update && !job ? ` <span class="pill warn">${t('update available')}</span>` : ''}</span>
         <span class="row-where small">${local ? link(local, 'row-local', t('Local address')) : where ? `<span class="muted" title="${esc(t('The app is stopped.'))}">${esc(where)}</span>` : ''}${remote ? link(remote, 'row-remote', t('Remote address'), `<svg viewBox="0 0 24 24" aria-hidden="true">${MENU_ICONS.openalt}</svg>`) : ''}</span>
-        <span class="row-ports small muted">${ports.map((x) => `<span>${esc(x)}</span>`).join('')}</span>
+        <span class="row-ports small muted${fold ? ' foldable' : ''}${open ? ' open' : ''}">${fold ? `<button class="ports-toggle" type="button" data-ports-toggle="${esc(a.name)}" aria-expanded="${open}">${esc(t('{n} ports', { n: ports.length }))}</button>` : ''}${ports.map((x) => `<span>${esc(x)}</span>`).join('')}</span>
         <span class="row-folder muted small">${f ? esc(folderLabel(f.name)) : ''}</span>
         <span class="row-actions">${url && run ? quick('open', t('Open'), 'primary') : ''}${run ? quick('restart', t('Restart')) : quick('start', t('Start'))}
           <button class="app-more" type="button" data-app="${esc(a.id)}" data-action="menu" aria-haspopup="menu" aria-label="${esc(t('Menu for {name}', { name: label }))}">
@@ -12682,6 +12697,16 @@ sudo ./install.sh</pre></div>`}` : '') +
     }
     const fo = e.target.closest('[data-folder-open]');
     if (fo) { openFolder(fo.dataset.folderOpen); return; }
+    // The folded port list of an app in the list view.
+    const pt = e.target.closest('[data-ports-toggle]');
+    if (pt) {
+      const set = portsOpen(), name = pt.dataset.portsToggle, open = !set.has(name);
+      if (open) set.add(name); else set.delete(name);
+      try { localStorage.setItem('tb-ports-open', JSON.stringify([...set])); } catch (ex) { /* private mode */ }
+      pt.closest('.row-ports').classList.toggle('open', open);
+      pt.setAttribute('aria-expanded', String(open));
+      return;
+    }
     // An address in the list view: a real link (copy, middle click), a plain click opens it like the Open button.
     const al = e.target.closest('[data-app-link]');
     if (al && !e.ctrlKey && !e.metaKey && !e.shiftKey) {

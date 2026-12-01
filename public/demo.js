@@ -29,10 +29,11 @@
     ['duplicati', 'duplicati/duplicati', 8200, 'running', 'backup'],
     ['qbittorrent', 'linuxserver/qbittorrent', 8085, 'exited', 'media'],
     ['homepage', 'ghcr.io/gethomepage/homepage', 3010, 'running', 'homepage'],
+    ['crafty', 'registry.gitlab.com/crafty-controller/crafty-4', 8444, 'running', 'crafty'],
   ];
   // Icons the way the server finds them: from the catalogue or from dashboard-icons (Whisper and Piper aren't in there).
   const ICON = (n) => (n ? 'https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/png/' + n + '.png' : null);
-  const ICON_NAME = { pihole: 'pi-hole', whisper: null, piper: null };
+  const ICON_NAME = { pihole: 'pi-hole', whisper: null, piper: null, crafty: 'crafty-controller' };
   // Storage locations (Settings → Storage): app data can move, the rest follows that path.
   const sp = { appdata: '/fast/appdata', vms: '/tank/vms', isos: '/tank/isos', shares: '/tank' };
   const AD = () => sp.appdata;
@@ -52,6 +53,9 @@
   // Pi-hole has its own address in the home network (macvlan, see Docker networks below).
   Object.assign(apps.find((a) => a.name === 'pihole'), { webui: 'http://192.168.1.53/admin/', ports: [] });
   // Syncthing also listens for its devices: several ports, shown in their own column in the list view.
+  // A game server panel with a long list of ports: a range per world (folded in the list view).
+  apps.find((a) => a.name === 'crafty').ports.push({ public: 8123, private: 8123, type: 'TCP' }, { public: 2222, private: 2222, type: 'TCP' },
+    ...Array.from({ length: 101 }, (_, i) => ({ public: 25500 + i, private: 25500 + i, type: 'TCP' })), { public: 19132, private: 19132, type: 'UDP' });
   apps.find((a) => a.name === 'syncthing').ports.push({ public: 22000, private: 22000, type: 'TCP' }, { public: 22000, private: 22000, type: 'UDP' }, { public: 21027, private: 21027, type: 'UDP' });
 
   /* ---- settings: language, about and network */

@@ -3894,4 +3894,5 @@ window.TB_LANG.nl = {
   "The address of this app from outside your home network, e.g. through a reverse proxy or tunnel. When you open MajaOS through its public address, a click on the app opens this one. Leave empty = only the local address.": "Het adres van deze app van buiten je thuisnetwerk, bv. via een reverse proxy of tunnel. Open je MajaOS via zijn publieke adres, dan opent een klik op de app dit adres. Leeg = alleen het lokale adres.",
   "The remote address must be a full address that starts with http:// or https://, e.g. https://jellyfin.example.com.": "Het externe adres moet een volledig adres zijn dat begint met http:// of https://, bv. https://jellyfin.example.com.",
   "The app is stopped.": "De app is gestopt.",
+  "{n} ports": "{n} poorten",
 };
