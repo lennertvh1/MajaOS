@@ -1358,7 +1358,9 @@ details.upd-older summary { cursor: pointer; font-weight: 600; margin: 14px 0 4p
 .bay-grid { display: grid; grid-template-columns: repeat(var(--bay-cols, 4), 70px); gap: 5px; width: max-content; }
 .bay { display: block; padding: 0; border: 0; border-radius: 4px; background: var(--nas-slot); color: inherit; font: inherit; text-align: left;
   height: 218px; cursor: default; box-shadow: inset 0 2px 6px rgba(0, 0, 0, .55); }
-.bay[draggable="true"], .bay-chip { cursor: grab; }
+.bay[data-key], .bay-chip, .link-btn[data-key] { cursor: grab; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+.bay-ghost { opacity: .9; box-shadow: 0 12px 30px rgba(0,0,0,.35); cursor: grabbing; }
+.bays-dragging, .bays-dragging * { cursor: grabbing !important; }
 /* the drawer itself */
 .tray { position: relative; display: flex; flex-direction: column; gap: 5px; height: 100%; padding: 6px 5px 26px; border-radius: 3px;
   background: linear-gradient(180deg, var(--nas-tray), var(--nas-tray-2)); border: 1px solid var(--nas-tray-edge); color: var(--nas-ink);
@@ -1457,7 +1459,7 @@ details.upd-older summary { cursor: pointer; font-weight: 600; margin: 14px 0 4p
 .nas:has(.m2-row) { min-width: min(100%, 330px); }
 .m2 { flex: none; width: 290px; max-width: 100%; display: grid; grid-template-columns: 34px 1fr; align-items: center; gap: 6px; padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; min-width: 0; cursor: default; }
 .m2[aria-pressed] { cursor: pointer; }
-.m2[draggable="true"] { cursor: grab; }
+.m2[data-key] { cursor: grab; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
 .m2-label { font-size: 10px; font-weight: 700; color: var(--nas-ink-2); letter-spacing: .04em; }
 .m2-empty { display: flex; align-items: center; justify-content: center; height: 46px; border-radius: 4px; font-size: 11px; color: var(--led-off);
   background: var(--nas-slot); box-shadow: inset 0 2px 5px rgba(0, 0, 0, .5); }
@@ -1482,7 +1484,7 @@ details.upd-older summary { cursor: pointer; font-weight: 600; margin: 14px 0 4p
 .sff { flex: none; width: 214px; max-width: 100%; height: 46px; padding: 0; border: 0; border-radius: 4px; background: var(--nas-slot); color: inherit; font: inherit;
   text-align: left; cursor: default; box-shadow: inset 0 2px 5px rgba(0, 0, 0, .55); }
 .sff[aria-pressed] { cursor: pointer; }
-.sff[draggable="true"] { cursor: grab; }
+.sff[data-key] { cursor: grab; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
 .sff-tray { position: relative; display: flex; align-items: center; gap: 6px; height: 100%; padding: 0 22px 0 7px; border-radius: 3px;
   background: linear-gradient(180deg, var(--nas-tray), var(--nas-tray-2)); border: 1px solid var(--nas-tray-edge); color: var(--nas-ink);
   box-shadow: 0 1px 0 rgba(255, 255, 255, .12) inset, 0 2px 4px rgba(0, 0, 0, .25); }
