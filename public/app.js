@@ -231,10 +231,36 @@
   }
 
   /* ------------------------------------------------------------ state */
+  // The ways to sort the apps (the select next to Grid/List, and the list view's head). Each compares two apps; ties go by name.
+  const byName = (a, b) => prettyName(a.name).localeCompare(prettyName(b.name), undefined, { sensitivity: 'base', numeric: true });
+  const SORTS = {
+    own: null,
+    name: byName,
+    state: (a, b) => Number(isRunning(b)) - Number(isRunning(a)),
+    update: (a, b) => Number(!!b.update) - Number(!!a.update),
+    uptime: (a, b) => (a.started || Infinity) - (b.started || Infinity),
+    recent: (a, b) => (b.started || -Infinity) - (a.started || -Infinity),
+    network: (a, b) => String((a.network && a.network.name) || '~').localeCompare(String((b.network && b.network.name) || '~')),
+    autostart: (a, b) => Number(!!b.autoStart) - Number(!!a.autoStart),
+  };
+  function sortApps(list) {
+    const f = SORTS[S.sort.by]; if (!f) return list;
+    return list.slice().sort((a, b) => (f(a, b) * S.sort.dir) || byName(a, b));
+  }
+  const sorted = () => S.sort.by !== 'own';
+  const SORT_NAMES = { own: 'My order', name: 'Name', state: 'Running first', update: 'Updates first', uptime: 'Running longest', recent: 'Started last', network: 'Network', autostart: 'Autostart first' };
+  function setSort(by, dir) {
+    S.sort = { by: SORTS[by] !== undefined ? by : 'own', dir: dir === -1 ? -1 : 1 };
+    try { localStorage.setItem('tb-app-sort', JSON.stringify(S.sort)); } catch (e) { /* private window */ }
+    const sel = $('#appSort'); if (sel) sel.value = S.sort.by;
+    renderApps();
+  }
   const S = { overview: null, apps: [], vms: [], ai: null, aiError: null, filter: 'all', search: '', config: {},
     vmsLoaded: false, vmError: null, vmFilter: 'all', vmSearch: '', vmBusy: {},
     store: null, storeQuery: '', storeCat: 'featured', storeShown: 48, appBusy: {}, hardware: null, hardwareDisks: [],
     view: (() => { try { return localStorage.getItem('tb-app-view') === 'list' ? 'list' : 'grid'; } catch (e) { return 'grid'; } })(), // per device
+    // How the apps are sorted: own = the home layout (folders, dragging); anything else is a plain sorted list. Per device.
+    sort: (() => { try { const v = JSON.parse(localStorage.getItem('tb-app-sort') || 'null'); return v && SORTS[v.by] ? { by: v.by, dir: v.dir === -1 ? -1 : 1 } : { by: 'own', dir: 1 }; } catch (e) { return { by: 'own', dir: 1 }; } })(),
     layout: { items: [] }, shortcuts: [], placing: false, folder: null };
   const EXPERIENCE_LEVELS = new Set(['beginner', 'expert']);
   function experienceLevel() {
@@ -745,13 +771,13 @@
   function renderApps() {
     if (drag && drag.started) return; // don't redraw while dragging (and landing)
     const q = S.search.trim().toLowerCase();
-    const list = S.apps.filter((a) => {
-      if (q && !(a.name.toLowerCase().includes(q) || (a.image || '').toLowerCase().includes(q))) return false;
+    const list = sortApps(S.apps.filter((a) => {
+      if (q && !(a.name.toLowerCase().includes(q) || (a.image || '').toLowerCase().includes(q) || prettyName(a.name).toLowerCase().includes(q))) return false;
       if (S.filter === 'running') return isRunning(a);
       if (S.filter === 'stopped') return !isRunning(a);
       if (S.filter === 'update') return !!a.update;
       return true;
-    });
+    }));
     // The Updates filter only makes sense when the server can report updates.
     const updBtn = $('#filters [data-filter="update"]');
     updBtn.hidden = !S.apps.some((a) => a.update);
@@ -761,7 +787,7 @@
     renderUpdateInfo();
     const grid = $('#appGrid');
     // Searching or filtering: a plain list. Otherwise the own layout with folders and widgets.
-    const flat = !!q || S.filter !== 'all', listView = S.view === 'list';
+    const flat = !!q || S.filter !== 'all' || sorted(), listView = S.view === 'list';
     if ((flat || listView) && S.placing) S.placing = false;
     grid.classList.toggle('app-list', listView);
     const mixed = !flat && !listView;
@@ -811,13 +837,20 @@
   // app (name with its state and a waiting update under it, network, address, ports, start with the server, uptime,
   // and Open/Start and the menu).
   // [title, the class of its cells]: narrow lists drop the same column in the head and the rows.
-  const LIST_COLS = [['App', 'row-open'], ['Network', 'row-net'], ['Address', 'row-where'], ['Ports', 'row-ports'],
-    ['Autostart', 'row-auto'], ['Uptime', 'row-uptime'], ['', 'row-actions']];
+  // [title, the class of its cells, the sort a click on the title gives]
+  const LIST_COLS = [['App', 'row-open', 'name'], ['Network', 'row-net', 'network'], ['Address', 'row-where'], ['Ports', 'row-ports'],
+    ['Autostart', 'row-auto', 'autostart'], ['Uptime', 'row-uptime', 'uptime'], ['', 'row-actions']];
   function listHead() {
     // Drag a row to move it; drop it on the middle of another app for a new folder, or on a folder to put it in.
-    const hint = S.search.trim() || S.filter !== 'all' ? '' : `<button class="btn sm list-newfolder" type="button" data-list-newfolder title="${esc(t('Drag an app onto another app to make a folder.'))}">
+    const hint = S.search.trim() || S.filter !== 'all' || sorted() ? '' : `<button class="btn sm list-newfolder" type="button" data-list-newfolder title="${esc(t('Drag an app onto another app to make a folder.'))}">
       <svg viewBox="0 0 24 24" aria-hidden="true">${MENU_ICONS.newfolder}</svg>${t('New folder…')}</button>`;
-    return `<div class="list-head">${LIST_COLS.map(([c, cls]) => `<span class="${cls}"${c ? ' aria-hidden="true"' : ''}>${c ? esc(t(c)) : hint}</span>`).join('')}</div>`;
+    // A title with a sort is a button: a click sorts on it, a second click turns the order around (like Unraid's columns).
+    const head = (c, sort) => {
+      if (!sort) return esc(t(c));
+      const on = S.sort.by === sort, arrow = on ? (S.sort.dir === 1 ? '↑' : '↓') : '';
+      return `<button class="list-sort${on ? ' on' : ''}" type="button" data-list-sort="${sort}" aria-label="${esc(t('Sort by {column}', { column: t(c) }))}">${esc(t(c))}<span aria-hidden="true">${arrow}</span></button>`;
+    };
+    return `<div class="list-head">${LIST_COLS.map(([c, cls, sort]) => `<span class="${cls}">${c ? head(c, sort) : hint}</span>`).join('')}</div>`;
   }
   function appRow(a) {
     const label = prettyName(a.name), run = isRunning(a);
@@ -1625,7 +1658,7 @@
 
   // While a widget is held, the home screen becomes a cell grid so it can be dropped among the apps.
   function setPlacing(on) {
-    const flat = !!S.search.trim() || S.filter !== 'all' || S.view === 'list';
+    const flat = !!S.search.trim() || S.filter !== 'all' || sorted() || S.view === 'list';
     S.placing = !!on && !flat;
     // The browser's scroll anchoring would scroll the page along when the empty rows are added under the apps.
     document.documentElement.classList.toggle('no-anchor', S.placing);
@@ -1890,7 +1923,7 @@
     const tile = e.target.closest('#appGrid [data-item], #folderGrid [data-item], #widgets [data-item]');
     if (!tile || tile.classList.contains('home-spacer') || e.target.closest('.app-more, .widget-frame, .widget-handle, [data-wact], input, textarea, select')) return;
     const inFolder = !!tile.closest('#folderGrid');
-    if (!inFolder && (S.search.trim() || S.filter !== 'all')) return;
+    if (!inFolder && (S.search.trim() || S.filter !== 'all' || sorted())) return;
     // A click that does not move still opens the app. The drag starts after a small movement.
     drag = { item: tile.dataset.item, ctx: inFolder ? 'folder' : 'home', el: tile, x0: e.clientX, y0: e.clientY, pointerId: e.pointerId, started: false, hoverKey: '', moved: false, fromCol: tile.parentNode === widgetBox };
     document.addEventListener('pointermove', onDragMove);
@@ -1990,7 +2023,7 @@
      another app makes a folder (like the grid). A folder's head moves the whole folder. */
   let ldrag = null;
   function onListDragStart(e) {
-    if (e.button > 0 || ldrag || drag || S.view !== 'list' || S.search.trim() || S.filter !== 'all') return;
+    if (e.button > 0 || ldrag || drag || S.view !== 'list' || S.search.trim() || S.filter !== 'all' || sorted()) return;
     const el = e.target.closest('#appGrid .app-row[data-item], #appGrid .list-folder-head[data-item]');
     if (!el || e.target.closest('.row-actions, .row-auto, .row-link, .ports-toggle, .lf-more, input, select, textarea')) return;
     ldrag = { el, key: el.dataset.item, x0: e.clientX, y0: e.clientY, started: false, target: null, touch: e.pointerType === 'touch', held: e.pointerType !== 'touch' };
@@ -2354,7 +2387,12 @@
       ? `<button class="pill warn upd-pill" type="button" data-upd="show"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V6M6 11l6-6 6 6"/></svg>${t(upd.length === 1 ? '{n} update' : '{n} updates', { n: upd.length })}</button>
          ${canAll.length ? `<button class="linkish" type="button" data-upd="all">${t('Update all')}</button>` : ''}`
       : (checked ? `<span class="muted small">${t('Everything is up to date')}</span>` : ''))
-      + `<button class="linkish" type="button" data-upd="check" title="${esc(when)}"${S.updChecking ? ' disabled' : ''}>${t(S.updChecking ? 'Checking…' : 'Check now')}</button>`;
+      + `<button class="linkish" type="button" data-upd="check" title="${esc(when)}"${S.updChecking ? ' disabled' : ''}>${t(S.updChecking ? 'Checking…' : 'Check now')}</button>`
+      // Sorted: say on what, with a × back to the own order (folders and dragging come back).
+      + (sorted() ? `<span class="pill sort-chip">${esc(t('Sorted: {how}', { how: t(SORT_NAMES[S.sort.by]) }))}${S.sort.dir === -1 ? ' ↓' : ''}
+          <button type="button" data-sort-reset aria-label="${esc(t('Back to my order'))}" title="${esc(t('Back to my order'))}">×</button></span>` : '');
+    const pick = $('.sort-pick');
+    if (pick) { pick.classList.toggle('on', sorted()); pick.title = t('Sort apps') + ': ' + t(SORT_NAMES[S.sort.by]); }
   }
   async function checkUpdatesNow() {
     S.updChecking = true; renderUpdateInfo();
@@ -12883,6 +12921,9 @@ sudo ./install.sh</pre></div>`}` : '') +
     const fm = e.target.closest('[data-folder-menu]');
     if (fm) { const r = fm.getBoundingClientRect(); openFolderMenu(fm.dataset.folderMenu, r.right - 8, r.bottom + 4, fm); return; }
     if (e.target.closest('[data-list-newfolder]')) { newFolderWindow(); return; }
+    if (e.target.closest('[data-sort-reset]')) { setSort('own', 1); return; }
+    const ls = e.target.closest('[data-list-sort]');
+    if (ls) { const by = ls.dataset.listSort; setSort(by, S.sort.by === by ? -S.sort.dir : 1); return; }
     // A folder in the list view folds open and shut.
     const lf = e.target.closest('[data-list-fold]');
     if (lf) {
@@ -12945,6 +12986,8 @@ sudo ./install.sh</pre></div>`}` : '') +
     try { localStorage.setItem('tb-app-view', S.view); } catch (err) { /* private window */ }
     renderApps();
   });
+  $('#appSort').value = S.sort.by;
+  $('#appSort').addEventListener('change', (e) => setSort(e.target.value, 1));
   $('#filters').addEventListener('click', (e) => {
     const b = e.target.closest('[data-filter]'); if (!b) return;
     S.filter = b.dataset.filter;

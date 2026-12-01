@@ -209,6 +209,17 @@
               <button type="button" role="radio" aria-checked="true" data-view="grid" title="Grid" aria-label="Grid"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="6.5" height="6.5" rx="1.6"/><rect x="13.5" y="4" width="6.5" height="6.5" rx="1.6"/><rect x="4" y="13.5" width="6.5" height="6.5" rx="1.6"/><rect x="13.5" y="13.5" width="6.5" height="6.5" rx="1.6"/></svg></button>
               <button type="button" role="radio" aria-checked="false" data-view="list" title="List" aria-label="List"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6h11M9 12h11M9 18h11"/><circle cx="4.8" cy="6" r="1.3"/><circle cx="4.8" cy="12" r="1.3"/><circle cx="4.8" cy="18" r="1.3"/></svg></button>
             </div>
+            <label class="sort-pick" title="Sort apps"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 5v14M4 16l3 3 3-3M17 19V5M14 8l3-3 3 3"/></svg>
+              <select id="appSort" aria-label="Sort apps">
+                <option value="own">My order</option>
+                <option value="name">Name</option>
+                <option value="state">Running first</option>
+                <option value="update">Updates first</option>
+                <option value="uptime">Running longest</option>
+                <option value="recent">Started last</option>
+                <option value="network">Network</option>
+                <option value="autostart">Autostart first</option>
+              </select></label>
             <button class="btn" type="button" id="shortcutBtn">Shortcut</button>
             <a class="btn primary" href="#store">Add app</a>
           </div>

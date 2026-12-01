@@ -278,7 +278,8 @@ code { font-size: .92em; padding: 1px 5px; border-radius: 6px; background: var(-
 .apps-tools { display: flex; flex-wrap: wrap; gap: 10px; }
 .search { display: flex; align-items: center; gap: 0.5rem; padding: 0 0.8rem; height: 2.55rem; border-radius: 0.85rem; }
 .search svg { width: 17px; height: 17px; fill: none; stroke: var(--muted); stroke-width: 2; }
-.search input { border: 0; outline: 0; background: transparent; width: 170px; height: 100%; }
+.search input { border: 0; outline: 0; background: transparent; width: 130px; height: 100%; transition: width .2s; }
+.search:focus-within input, .search input:not(:placeholder-shown) { width: 170px; }
 .search input::placeholder { color: var(--faint); }
 .search:focus-within { outline: 2px solid var(--accent); outline-offset: 2px; }
 .seg { display: inline-flex; padding: 4px; border-radius: 13px; gap: 2px; }
@@ -2635,3 +2636,22 @@ body.list-drag, body.list-drag * { cursor: grabbing !important; user-select: non
 .list-newfolder { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; text-transform: none; letter-spacing: 0; }
 .list-newfolder svg { width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 .app-list .list-head .row-actions { justify-self: end; }
+
+/* Sorting the apps: a select next to Grid/List, and the list view's column titles. */
+/* The select is invisible over a round icon button, so it takes no room in the bar; the browser's own list opens. */
+.sort-pick { position: relative; display: inline-grid; place-items: center; width: 2.55rem; height: 2.55rem; border-radius: 0.85rem; cursor: pointer;
+  border: 1px solid var(--glass-line); background: var(--glass); color: var(--muted);
+  backdrop-filter: blur(22px) saturate(1.3); -webkit-backdrop-filter: blur(22px) saturate(1.3); }
+.sort-pick:hover { color: var(--text); }
+.sort-pick.on { color: var(--accent); border-color: color-mix(in srgb, var(--accent) 45%, transparent); background: color-mix(in srgb, var(--accent) 10%, var(--glass)); }
+.sort-pick svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; pointer-events: none; }
+.sort-pick select { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; font: inherit; }
+.sort-pick:focus-within { outline: 2px solid var(--accent); outline-offset: 2px; }
+.sort-chip { display: inline-flex; align-items: center; gap: 6px; }
+.sort-chip button { all: unset; cursor: pointer; display: grid; place-items: center; width: 16px; height: 16px; border-radius: 50%; }
+.sort-chip button:hover { background: color-mix(in srgb, var(--accent) 18%, transparent); }
+.sort-chip button:focus-visible { outline: 2px solid var(--accent); }
+.list-sort { all: unset; cursor: pointer; display: inline-flex; align-items: center; gap: 4px; border-radius: 4px; }
+.list-sort:hover { color: var(--text); }
+.list-sort.on { color: var(--accent); }
+.list-sort:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
