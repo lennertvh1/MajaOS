@@ -84,3 +84,24 @@ test('autoreplace is only set on pools where it differs', () => {
   assert.deepEqual(autoreplaceFixes('TEST_POOL\toff\nSSD\toff\n', ['TEST_POOL', 'SSD'], false), []);
   assert.deepEqual(autoreplaceFixes('', ['TEST_POOL'], true), []);
 });
+
+test('a pool disk that is back in the machine (another bay) is found by its by-id path', () => {
+  const { returnedDisks } = require('../lib/replace');
+  const out = [
+    '  pool: SSD', ' state: DEGRADED', 'config:', '',
+    '\tNAME                                                                 STATE     READ WRITE CKSUM',
+    '\tSSD                                                                  DEGRADED     0     0     0',
+    '\t  mirror-0                                                           DEGRADED     0     0     0',
+    '\t    /dev/disk/by-id/ata-CT500BX500SSD1_2332E868F5A5-part1           ONLINE       0     0     0',
+    '\t    /dev/disk/by-id/ata-Samsung_SSD_870_EVO_500GB_S6PYNL0T606565A-part1  REMOVED      0     0     0',
+    '', '  pool: HDD', 'config:',
+    '\t    /dev/disk/by-id/ata-WDC_GONE-part1  UNAVAIL      0     0     0',
+    '\t    /dev/disk/by-id/ata-WDC_OFF-part1  OFFLINE      0     0     0',
+    '\t    /dev/sdc1  REMOVED      0     0     0',
+  ].join('\n');
+  const here = new Set(['/dev/disk/by-id/ata-Samsung_SSD_870_EVO_500GB_S6PYNL0T606565A-part1', '/dev/disk/by-id/ata-WDC_OFF-part1', '/dev/sdc1']);
+  assert.deepEqual(returnedDisks(out, (f) => here.has(f)), [
+    { pool: 'SSD', path: '/dev/disk/by-id/ata-Samsung_SSD_870_EVO_500GB_S6PYNL0T606565A-part1', disk: 'ata-Samsung_SSD_870_EVO_500GB_S6PYNL0T606565A' },
+  ]);
+  assert.deepEqual(returnedDisks(out, () => false), []);
+});
