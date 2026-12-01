@@ -34,3 +34,38 @@ test('its data folders are the bind mounts inside its own folder', () => {
   assert.deepEqual(docker.dataDirsOf({ ...labels('unifi', own), 'majaos.data': '/tank/appdata/unifi' }, ins), ['/tank/appdata/unifi']);
   assert.deepEqual(docker.dataDirsOf(labels('unifi', '/home/me/unifi'), ins), []);
 });
+
+test('another container\'s data folders are the app data folders it mounts', () => {
+  const paths = require('../lib/paths');
+  const ad = path.join(tmp, 'appdata');
+  const orig = paths.dir;
+  paths.dir = (k) => (k === 'appdata' ? ad : orig(k));
+  try {
+    const ins = { Mounts: [
+      { Type: 'bind', Source: ad + '/pingvin/data' },
+      { Type: 'bind', Source: ad + '/pingvin/images' },
+      { Type: 'bind', Source: '/tank/media/movies' },
+      { Type: 'bind', Source: ad },
+    ] };
+    assert.deepEqual(docker.dataDirsOf(labels('pingvin', '/home/me/pingvin'), ins), [ad + '/pingvin']);
+    assert.deepEqual(docker.dataDirsOf({}, ins), [ad + '/pingvin']);
+  } finally { paths.dir = orig; }
+});
+
+test('a data folder another container still mounts is kept', () => {
+  const paths = require('../lib/paths');
+  const appstore = require('../lib/appstore');
+  const ad = path.join(tmp, 'appdata2');
+  fs.mkdirSync(ad + '/a/x', { recursive: true }); fs.mkdirSync(ad + '/b', { recursive: true });
+  const orig = paths.dir;
+  paths.dir = (k) => (k === 'appdata' ? ad : orig(k));
+  try {
+    const others = [{ mounts: [ad + '/b/config'], dataDirs: [] }];
+    const r = appstore.removeDataDirs([ad + '/a', ad + '/b', '/tank/media'], true, others);
+    assert.deepEqual(r.removed, [ad + '/a']);
+    assert.deepEqual(r.kept, [ad + '/b', '/tank/media']);
+    assert.equal(fs.existsSync(ad + '/a'), false);
+    assert.equal(fs.existsSync(ad + '/b'), true);
+    assert.deepEqual(appstore.removeDataDirs([ad + '/b'], false, []), { removed: [], kept: [] });
+  } finally { paths.dir = orig; }
+});

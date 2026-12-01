@@ -3989,8 +3989,8 @@
       if (i < 0) throw err('This app does not exist (anymore).', 404);
       if (!apps[i].storeId && !apps[i].custom) {
         if (/running|paused|restarting/i.test(apps[i].state)) throw err('Stop ' + apps[i].name + ' first. Then you can remove the container.', 409);
-        apps.splice(i, 1);
-        return { removed: [], kept: [], container: true };
+        const [a] = apps.splice(i, 1);
+        return { removed: m[2] ? (a.dataDirs || []) : [], kept: [], container: true };
       }
       const [a] = apps.splice(i, 1);
       return { removed: m[2] ? a.dataDirs : [], kept: [] };

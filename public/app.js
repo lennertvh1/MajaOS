@@ -2694,12 +2694,13 @@
     const r = own ? await ask(t('Remove {name}? The app will be stopped and removed, together with its compose file.', { name: label }) +
         (mates.length ? ' ' + t('This also removes {names}, which belong to the same app.', { names: mates.map((x) => prettyName(x.name)).join(', ') }) : ''), t('Remove'),
       dirs.length ? t('Also delete the app\'s data ({dirs})', { dirs: dirs.join(', ') }) : null)
-      : await ask(t('Remove the container {name}? The image and its folders stay.', { name: label }) +
-        (a.compose ? ' ' + t('It was made with a compose file elsewhere on the server: docker compose up there makes it again.') : ''), t('Remove'));
+      : await ask(t('Remove the container {name}? The image stays.', { name: label }) +
+        (a.compose ? ' ' + t('It was made with a compose file elsewhere on the server: docker compose up there makes it again.') : ''), t('Remove'),
+      dirs.length ? t('Also delete the app\'s data ({dirs})', { dirs: dirs.join(', ') }) : null);
     if (!r) return;
     S.appBusy[a.id] = 'stop'; renderApps();
     try {
-      const res = await api.del(appPath(a) + (own && r.checked ? '?data=1' : ''));
+      const res = await api.del(appPath(a) + (r.checked ? '?data=1' : ''));
       toast(t('Removed: {name}', { name: label }) + (res.kept && res.kept.length ? '. ' + t('These folders were kept: {list}', { list: res.kept.join(', ') }) : ''));
       if (S.store) { const s = S.store.apps.find((x) => x.id === a.storeId); if (s) s.installed = false; }
     } catch (e) { toast(t('Removing {name} failed: {error}', { name: label, error: e.message }), true); }
