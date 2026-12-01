@@ -5611,8 +5611,26 @@
     if (meters.length === 2) { setMeter(meters[0], vmCpuPct(v), vmCpuText(v)); setMeter(meters[1], vmRamPct(v), vmRamText(v)); }
   }
 
+  // Hardware virtualization off in the BIOS (or KVM not loaded): VMs can't start. v = /api/virt.
+  function virtWarning(v) {
+    if (!v || v.enabled !== false) return '';
+    const name = v.vendor === 'intel' ? t('Intel Virtualization Technology (VT-x)') : v.vendor === 'amd' ? t('SVM Mode (AMD-V)') : t('virtualization (AMD-V or VT-x)');
+    const text = v.reason === 'module'
+      ? t('Virtual machines can\'t start: the kernel module for virtualization isn\'t loaded. Restart the server. If this message stays, check that {name} is on in the BIOS.', { name })
+      : t('Virtualization is off in the BIOS. Virtual machines can\'t start until you turn it on: restart the server, open the BIOS setup and turn on {name}. Apps work without it.', { name });
+    return `<p class="notice warn"><span>${text}</span></p>`;
+  }
+  let virtChecked = false;
+  async function loadVirt() {
+    if (virtChecked) return;
+    virtChecked = true;
+    try { const v = await api.get('/api/virt'); const box = $('#vmVirt'); if (box) box.innerHTML = virtWarning(v); }
+    catch (e) { virtChecked = false; }
+  }
+
   function renderVmPage() {
     if ($('#vmPage').hidden) return;
+    loadVirt();
     const all = S.vms;
     const running = all.filter((v) => vmKind(v.state) === 'on').length;
     $('#vmCount').textContent = all.length ? t('{n} of {total} running', { n: running, total: all.length }) : '';
@@ -12314,6 +12332,7 @@ sudo ./install.sh</pre></div>`}` : '') +
           el.innerHTML = hero('<svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="7" rx="2"/><rect x="3" y="13" width="18" height="7" rx="2"/><path d="M7 7.5h.01M7 16.5h.01"/></svg>', true) +
             `<h1 id="onbTitle">${t('Your server')}</h1>
             <p class="lead">${t('Give your server a name and choose the time zone. Apps from the app store get the same time zone.')}</p>
+            ${virtWarning(d().virt)}
             <form class="form" data-onb-form>
               <label class="fld"><span>${t('Server name')}</span>
                 <input class="field" name="hostname" value="${esc(d().hostname)}" spellcheck="false" autocomplete="off" maxlength="63">

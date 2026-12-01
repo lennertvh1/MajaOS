@@ -3865,4 +3865,9 @@ window.TB_LANG.nl = {
   "{name}: port {port} is already used by {app} here. Choose another port.": "{name}: poort {port} wordt hier al gebruikt door {app}. Kies een andere poort.",
   "{name}: {port} isn't a valid port. Use a number from 1 to 65535 (a range keeps its length).": "{name}: {port} is geen geldige poort. Gebruik een getal van 1 tot 65535 (een reeks houdt haar lengte).",
   "{name}: port {from}/{protocol} becomes {to}, as chosen.": "{name}: poort {from}/{protocol} wordt {to}, zoals gekozen.",
+  "Intel Virtualization Technology (VT-x)": "Intel Virtualization Technology (VT-x)",
+  "SVM Mode (AMD-V)": "SVM Mode (AMD-V)",
+  "virtualization (AMD-V or VT-x)": "virtualisatie (AMD-V of VT-x)",
+  "Virtual machines can't start: the kernel module for virtualization isn't loaded. Restart the server. If this message stays, check that {name} is on in the BIOS.": "Virtuele machines kunnen niet starten: de kernelmodule voor virtualisatie is niet geladen. Herstart de server. Blijft deze melding, kijk dan na of {name} aan staat in de BIOS.",
+  "Virtualization is off in the BIOS. Virtual machines can't start until you turn it on: restart the server, open the BIOS setup and turn on {name}. Apps work without it.": "Virtualisatie staat uit in de BIOS. Virtuele machines kunnen pas starten als je ze aanzet: herstart de server, open de BIOS-instellingen en zet {name} aan. Apps werken ook zonder.",
 };

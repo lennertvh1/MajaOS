@@ -64,7 +64,7 @@
     const o = poolOptions();
     return { done: onbDone(), finished: null, skipped: false, hostname: net.hostname, timezone: dt.timezone, passwordChanged: onb.passwordChanged, user: acct.user, mfa: mfa.enabled, appdata: sp.appdata,
       pools: pools.map((x) => ({ name: x.name, total: x.total, health: x.health })),
-      freeDisks: o.disks.filter((d) => d.available).map((d) => ({ name: d.name, size: d.size, model: d.model, rotational: d.rotational, transport: d.transport })) };
+      freeDisks: o.disks.filter((d) => d.available).map((d) => ({ name: d.name, size: d.size, model: d.model, rotational: d.rotational, transport: d.transport })), virt: demoVirt };
   }
   function demoPassword(body) {
     if (String(body.current || '') !== DEMO_PW) throw err('Your current password is not correct.', 401);
@@ -112,6 +112,9 @@
       [7000, 'Installing GPU support for Docker…'], [9000, 'Restarting Docker (the apps are back in a moment)…'], [10500, null]] };
   // The RTX 3060 Ti of the demo has its driver; /?nvidia=0 shows a server where it still has to be installed.
   let ollamaNoGpu = (() => { try { return new URLSearchParams(location.search).get('ollamagpu') === '0'; } catch (e) { return false; } })();
+  // /?virt=0: virtualization is off in the BIOS (the warning in the welcome wizard and on the VM page).
+  const demoVirt = (() => { try { return new URLSearchParams(location.search).get('virt') === '0'; } catch (e) { return false; } })()
+    ? { enabled: false, vendor: 'amd', reason: 'bios' } : { enabled: true, vendor: 'amd', reason: null };
   const noDriver = (() => { try { return new URLSearchParams(location.search).get('nvidia') === '0'; } catch (e) { return false; } })();
   const nvidia = { cards: ['GeForce RTX 3060 Ti'], installed: !noDriver, loaded: !noDriver, version: noDriver ? null : '550.163.01', toolkit: !noDriver, docker: !noDriver, secureBoot: false, reboot: false };
   function debProgress() {
@@ -3420,6 +3423,7 @@
     let m = path.match(/^\/api\/apps\/([^/]+)\/logs/);
     if (m) { const a = apps.find((x) => x.id === decodeURIComponent(m[1])); return a ? logLines(a.name) : []; }
     if (path === '/api/vms') return vms.map(vmOut).sort((a, b) => a.name.localeCompare(b.name));
+    if (path === '/api/virt') return demoVirt;
     if (path === '/api/vm-options') return vmOptions();
     if (path === '/api/vm-media/jobs') return { jobs: Object.keys(vmJobs).map(vmJobOut) };
     if (/^\/api\/vm-media\/jobs\/[0-9a-f]{12}$/.test(path)) return vmJobOut(path.split('/').pop());

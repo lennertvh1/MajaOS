@@ -77,6 +77,7 @@ const release = require('./lib/release');
 const updater = require('./lib/updater');
 const debian = require('./lib/debian');
 const onboarding = require('./lib/onboarding');
+const virt = require('./lib/virt');
 const paths = require('./lib/paths');
 const migrate = require('./lib/migrate');
 const backup = require('./lib/backup');
@@ -478,6 +479,7 @@ async function handleApi(req, res, url) {
 
   if (p === '/api/vms' && method === 'GET') return sendJson(res, 200, await vms.listVms());
   if (p === '/api/vms' && method === 'POST') return sendJson(res, 200, await vms.createVm(await readBody(req)));
+  if (p === '/api/virt' && method === 'GET') return sendJson(res, 200, await virt.check());
   if (p === '/api/vm-options' && method === 'GET') return sendJson(res, 200, await vms.vmOptions());
   // Files for VMs: upload (the file is the body), download from a link, follow or stop that job, browse the pools.
   if (p === '/api/vm-media/upload' && method === 'PUT') {
@@ -651,12 +653,13 @@ async function handleApi(req, res, url) {
   }
   // Welcome wizard: what is already set up, and finish or start over.
   if (p === '/api/onboarding' && method === 'GET') {
-    const [pools, opts] = await Promise.all([storage.poolSizes().catch(() => null), zpool.poolOptions().catch(() => null)]);
+    const [pools, opts, virtState] = await Promise.all([storage.poolSizes().catch(() => null), zpool.poolOptions().catch(() => null), virt.check().catch(() => null)]);
     return sendJson(res, 200, {
       ...onboarding.getState(), hostname: os.hostname(), timezone: datetime.hostTimezone(),
       passwordChanged: auth.passwordChanged(), user: auth.userName(), mfa: auth.mfaEnabled(), appdata: paths.dir('appdata'),
       pools: (pools || []).map((x) => ({ name: x.name, total: x.total, health: x.health })),
       freeDisks: opts ? opts.disks.filter((d) => d.available).map((d) => ({ name: d.name, size: d.size, model: d.model, rotational: d.rotational, transport: d.transport })) : [],
+      virt: virtState,
     });
   }
   if (p === '/api/onboarding/finish' && method === 'POST') return sendJson(res, 200, onboarding.finish({ skipped: !!(await readBody(req)).skipped }));
