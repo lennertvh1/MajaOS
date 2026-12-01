@@ -75,3 +75,12 @@ errors: No known data errors
   assert.equal(view.progress, 25);
   assert.equal(view.left, 75 * 60);
 });
+
+test('autoreplace is only set on pools where it differs', () => {
+  const { autoreplaceFixes } = require('../lib/replace');
+  const out = 'TEST_POOL\toff\nSSD\ton\n';
+  assert.deepEqual(autoreplaceFixes(out, ['TEST_POOL', 'SSD'], false), ['SSD']);
+  assert.deepEqual(autoreplaceFixes(out, ['TEST_POOL', 'SSD'], true), ['TEST_POOL']);
+  assert.deepEqual(autoreplaceFixes('TEST_POOL\toff\nSSD\toff\n', ['TEST_POOL', 'SSD'], false), []);
+  assert.deepEqual(autoreplaceFixes('', ['TEST_POOL'], true), []);
+});
