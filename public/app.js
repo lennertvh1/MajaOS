@@ -5257,7 +5257,8 @@
         ${diskList(disks)}
       </section>`;
     };
-    const loose = s.disks.filter((d) => !d.pool);
+    // The boot drive (Debian starts from it) is never a disk for a pool: it stays out of this list, the bays still show it.
+    const loose = s.disks.filter((d) => !d.pool && !d.boot);
     const zfsPools = s.pools.filter((p) => p.kind !== 'mixed').map((p) => p.name);
     $('#winBody').innerHTML = `
       <div class="stat-strip">
@@ -5271,7 +5272,7 @@
       ${!s.zfsError && repairLine(s.repair) ? `<p class="lead temp-warn">${esc(repairLine(s.repair))}${s.repair.state === 'ready' ? ` <button class="btn sm primary" type="button" data-rebuild="${esc(s.repair.pool)}">${t('Start rebuild')}</button>` : ''}</p>` : ''}
       <div class="section-head"><h2>${t('Pools')}</h2><span class="btn-row"><button class="btn sm" type="button" data-disk-rescan>${t('Look for new disks')}</button><button class="btn sm" type="button" data-pool-import>${t('Import pool')}</button><button class="btn sm primary" type="button" data-pool-new>${t('Create pool')}</button></span></div>
       <div id="poolsBox">${s.pools.map(poolBlock).join('') || `<p class="empty-card">${t('There is no pool yet. Click Create pool to combine your disks.')}</p>`}</div>
-      ${loose.length ? `<div class="section-head"><h2>${t('Disks not in a pool')}</h2>${zfsPools.length && loose.some((d) => !d.boot) ? `<button class="btn sm" type="button" data-pool-grow>${t('Add to a pool…')}</button>` : ''}</div>
+      ${loose.length ? `<div class="section-head"><h2>${t('Disks not in a pool')}</h2>${zfsPools.length ? `<button class="btn sm" type="button" data-pool-grow>${t('Add to a pool…')}</button>` : ''}</div>
         <section class="pool-card loose"><ul class="disk-list">${loose.map((d) => diskItem(d)).join('')}</ul></section>` : ''}
       <div class="section-head"><h2>${t('Datasets')}</h2><button class="btn sm" type="button" data-open="shares">${t('Manage shared folders')}</button></div>
       <section class="pool-card plain"><ul class="disk-list">${s.datasets.map((d) => {
