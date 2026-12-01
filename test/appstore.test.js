@@ -218,3 +218,10 @@ test('Ollama gets the NVIDIA GPU when Docker can use it', () => {
   assert.doesNotMatch(asks.text, /nvidia/);
   assert.ok(asks.warnings.some((w) => /driver is not installed/.test(w)));
 });
+
+test('a template address with [Config:NAME] gets the value of that setting', () => {
+  const app = { id: 'bb', name: 'Bambuddy', image: 'ghcr.io/maziggy/bambuddy', webui: 'http://[IP]:[Config:PORT]/', network: 'host', extraParams: '', postArgs: '' };
+  const fields = [{ key: 'c0', type: 'Variable', name: 'Port', target: 'PORT', value: '8002' }];
+  const r = s.buildCompose(app, 'bambuddy', fields, { tz: 'UTC', network: { mode: 'host', name: null, ownIp: false } });
+  assert.match(r.text, /majaos\.webui: "http:\/\/\[IP\]:8002\/"/);
+});
