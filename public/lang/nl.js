@@ -3895,4 +3895,13 @@ window.TB_LANG.nl = {
   "The remote address must be a full address that starts with http:// or https://, e.g. https://jellyfin.example.com.": "Het externe adres moet een volledig adres zijn dat begint met http:// of https://, bv. https://jellyfin.example.com.",
   "The app is stopped.": "De app is gestopt.",
   "{n} ports": "{n} poorten",
+  "Application": "Applicatie",
+  "Autostart": "Autostart",
+  "Uptime": "Uptime",
+  "up to date": "up-to-date",
+  "not checked": "niet gecontroleerd",
+  "Start {name} with the server": "{name} starten met de server",
+  "{n} app": "{n} app",
+  "Host": "Host",
+  "updating…": "bijwerken…",
 };

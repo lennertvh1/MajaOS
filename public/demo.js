@@ -40,6 +40,7 @@
   const apps = appDefs.map(([name, image, port, state, compose], i) => ({
     id: 'demo:' + name, name, image, state: state.toUpperCase(),
     status: state === 'running' ? 'Up ' + (2 + (i % 9)) + ' days' : 'Exited (0) 3 hours ago',
+    started: state === 'running' ? Date.now() - ((2 + (i % 9)) * 86400 + (i * 3700) % 86400) * 1000 : null,
     autoStart: state === 'running', icon: ICON(name in ICON_NAME ? ICON_NAME[name] : name),
     webui: port ? 'http://[IP]:' + port + '/' : null,
     ports: port ? [{ public: port, private: port, type: 'TCP' }] : [],
@@ -1379,6 +1380,8 @@
   }
 
   /* ---- settings, compose file and console per app */
+  // Apps on the server's own network in the demo (like Home Assistant add-ons or a game server).
+  const DEMO_HOST = new Set(['mosquitto', 'whisper', 'piper']);
   const appOvr = { jellyfin: { remote: 'https://jellyfin.example.com' } }, composeText = {};
   const findApp = (id) => { const a = apps.find((x) => x.id === decodeURIComponent(id)); if (!a) throw err('This app does not exist (anymore).', 404); return a; };
   const resolvePorts = (tpl, ports) => tpl.replace(/\[PORT:(\d+)\]/g, (_, p) => { const x = ports.find((q) => String(q.private) === p); return x ? String(x.public) : p; });
@@ -3438,7 +3441,10 @@
     if (path === '/api/overview') return overview();
     if (path === '/api/apps') {
       const upd = updStates();
-      return apps.map((a) => { const o = appOvr[a.name] || {}; return { ...copy(a), webui: o.webui ? resolvePorts(o.webui, a.ports) : a.webui, icon: o.icon || a.icon, remote: o.remote || null, updateJob: upd[a.name] || null }; });
+      const netOf = (a) => (DEMO_HOST.has(a.name) ? { name: 'host', kind: 'host', ip: null }
+        : appNet[a.name] && !/_default$/.test(appNet[a.name].net) ? { name: appNet[a.name].net, kind: appNet[a.name].net === 'lan' ? 'own' : 'custom', ip: appNet[a.name].ip || null, more: 0 }
+        : { name: (a.compose || a.name) + '_default', kind: 'bridge', ip: '172.18.0.' + (2 + apps.indexOf(a)), more: 0 });
+      return apps.map((a) => { const o = appOvr[a.name] || {}; return { ...copy(a), network: netOf(a), webui: o.webui ? resolvePorts(o.webui, a.ports) : a.webui, icon: o.icon || a.icon, remote: o.remote || null, updateJob: upd[a.name] || null }; });
     }
     const ms = path.match(/^\/api\/apps\/([^/]+)\/settings$/);
     if (ms) {

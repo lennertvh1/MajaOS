@@ -773,7 +773,7 @@
       const html = flat
         ? visiblePages().map(pageRow).join('') + visibleShortcuts().map(shortcutRow).join('') + list.map(appRow).join('')
         : homeListRows();
-      grid.innerHTML = html || `<p class="empty">${t(S.apps.length ? 'No apps match.' : 'No containers found yet.')}</p>`;
+      grid.innerHTML = html ? listHead() + html : `<p class="empty">${t(S.apps.length ? 'No apps match.' : 'No containers found yet.')}</p>`;
       return;
     }
     if (flat) {
@@ -799,13 +799,33 @@
   }
   const portsOpen = () => { try { return new Set(JSON.parse(localStorage.getItem('tb-ports-open') || '[]')); } catch (e) { return new Set(); } };
   // A row in the list view: icon, name and image, status, address and ports, folder, and quick buttons.
+  // The network column: Host, Bridge (Docker's own or a compose project's …_default), or the network's name; with the
+  // app's own address under it when it has one in that network (an own address in the home network, or a fixed one).
+  function netCell(n) {
+    if (!n) return '';
+    const name = n.kind === 'host' ? t('Host') : n.kind === 'none' ? t('None') : n.kind === 'bridge' ? 'bridge' : n.name;
+    const ip = n.ip && (n.kind === 'own' || n.kind === 'custom') ? `<span class="muted">${esc(n.ip)}</span>` : '';
+    return `<span${n.kind === 'own' ? ' class="row-net-own"' : ''}>${esc(name)}${n.more ? ` <span class="muted">+${n.more}</span>` : ''}</span>${ip}`;
+  }
+  // The list view, like Unraid's Docker page: one table with a header, a row per app (application with its state,
+  // version, network, address, ports, start with the server, uptime, and Open/Start and the menu).
+  // [title, the class of its cells]: narrow lists drop the same column in the head and the rows.
+  const LIST_COLS = [['Application', 'row-open'], ['Version', 'row-version'], ['Network', 'row-net'], ['Address', 'row-where'], ['Ports', 'row-ports'],
+    ['Autostart', 'row-auto'], ['Uptime', 'row-uptime'], ['', 'row-actions']];
+  function listHead() {
+    return `<div class="list-head" aria-hidden="true">${LIST_COLS.map(([c, cls]) => `<span class="${cls}">${c ? esc(t(c)) : ''}</span>`).join('')}</div>`;
+  }
   function appRow(a) {
     const label = prettyName(a.name), run = isRunning(a);
-    const busy = S.appBusy[a.id], job = updating(a), url = appUrl(a), f = folderOf(a.name);
+    const busy = S.appBusy[a.id], job = updating(a), url = appUrl(a);
     const local = localUrl(a), remote = remoteUrl(a);
-    const pill = job ? `<span class="pill warn">${t('updating… {n}%', { n: job.percent || 0 })}</span>`
-      : busy ? `<span class="pill">${esc(t(APP_ACTS[busy].noun))}…</span>`
-      : `<span class="pill ${run ? 'ok' : ''}">${t(run ? 'running' : 'stopped')}</span>`;
+    const state = job ? `<span class="row-state warn">${esc(t('updating… {n}%', { n: job.percent || 0 }))}</span>`
+      : busy ? `<span class="row-state busy">${esc(t(APP_ACTS[busy].noun))}…</span>`
+      : `<span class="row-state${run ? ' ok' : ''}">${t(run ? 'running' : 'stopped')}</span>`;
+    const version = job ? `<span class="muted">${t('updating…')}</span>`
+      : a.update ? (a.canUpdate ? `<button class="row-upd" type="button" data-app="${esc(a.id)}" data-action="update"${busy ? ' disabled' : ''}>${t('update available')}</button>` : `<span class="temp-warn">${t('update available')}</span>`)
+      : a.update === false ? `<span class="row-uptodate">${t('up to date')}</span>`
+      : `<span class="muted" title="${esc(a.updateError ? tr(a.updateError) : '')}">${t('not checked')}</span>`;
     // A stopped app still shows its address (greyed, not a link), so its ports keep their place.
     const where = urlHost(local || webuiUrl(a.webui) || '');
     // The other ports (the one in the address is already shown), one per line in their own column.
@@ -815,13 +835,16 @@
     const link = (u, cls, title, icon = '') => `<a class="row-link ${cls}" href="${esc(u)}" target="_blank" rel="noopener" data-app-link="${esc(a.id)}" title="${esc(title)}">${icon}<span>${esc(urlHost(u))}</span></a>`;
     const quick = (act, txt, cls = '') => `<button class="btn sm ${cls}" type="button" data-app="${esc(a.id)}" data-action="${act}"${busy || job ? ' disabled' : ''}>${txt}</button>`;
     return `<div class="app-row${run ? '' : ' stopped'}${busy ? ' busy' : ''}${job ? ' updating' : ''}" data-item="${esc(a.name)}">
-        <button class="app-open row-open" type="button" data-app="${esc(a.id)}" data-action="open" title="${esc(label)} – ${t(job ? 'click to follow the update' : url ? 'click to open' : 'click for the menu')}">
-          ${iconHtml(a)}<span class="row-name"><b>${esc(label)}</b><span class="muted small">${esc(a.image || '')}</span></span></button>
-        <span class="row-status">${pill}${a.update && !job ? ` <span class="pill warn">${t('update available')}</span>` : ''}</span>
+        <button class="app-open row-open" type="button" data-app="${esc(a.id)}" data-action="open" title="${esc(label)} · ${esc(a.image || '')} – ${t(job ? 'click to follow the update' : url ? 'click to open' : 'click for the menu')}">
+          ${iconHtml(a)}<span class="row-name"><b>${esc(label)}</b>${state}</span></button>
+        <span class="row-version small">${version}</span>
+        <span class="row-net small">${netCell(a.network)}</span>
         <span class="row-where small">${local ? link(local, 'row-local', t('Local address')) : where ? `<span class="muted" title="${esc(t('The app is stopped.'))}">${esc(where)}</span>` : ''}${remote ? link(remote, 'row-remote', t('Remote address'), `<svg viewBox="0 0 24 24" aria-hidden="true">${MENU_ICONS.openalt}</svg>`) : ''}</span>
         <span class="row-ports small muted${fold ? ' foldable' : ''}${open ? ' open' : ''}">${fold ? `<button class="ports-toggle" type="button" data-ports-toggle="${esc(a.name)}" aria-expanded="${open}">${esc(t('{n} ports', { n: ports.length }))}</button>` : ''}${ports.map((x) => `<span>${esc(x)}</span>`).join('')}</span>
-        <span class="row-folder muted small">${f ? esc(folderLabel(f.name)) : ''}</span>
-        <span class="row-actions">${url && run ? quick('open', t('Open'), 'primary') : ''}${run ? quick('restart', t('Restart')) : quick('start', t('Start'))}
+        <span class="row-auto"><button class="row-switch" type="button" role="switch" aria-checked="${a.autoStart ? 'true' : 'false'}" data-app="${esc(a.id)}" data-action="autostart"
+          title="${esc(t('Start with the server'))}" aria-label="${esc(t('Start {name} with the server', { name: label }))}"${busy ? ' disabled' : ''}></button></span>
+        <span class="row-uptime small muted">${run && a.started ? esc(duration(Math.max(0, (Date.now() - a.started) / 1000))) : ''}</span>
+        <span class="row-actions">${run ? (url ? quick('open', t('Open'), 'primary') : '') : quick('start', t('Start'))}
           <button class="app-more" type="button" data-app="${esc(a.id)}" data-action="menu" aria-haspopup="menu" aria-label="${esc(t('Menu for {name}', { name: label }))}">
             <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="19" cy="12" r="2"/></svg></button></span>
       </div>`;
@@ -885,11 +908,10 @@
     const host = shortcutHost(s.url);
     return `<div class="app-row shortcut-tile" data-item="s:${esc(s.id)}">
         <button class="app-open row-open" type="button" data-shortcut="${esc(s.id)}" data-action="open" title="${esc(s.name)} – ${esc(s.url)}">
-          ${shortcutIconHtml(s)}<span class="row-name"><b>${esc(s.name)}</b><span class="muted small">${esc(s.url)}</span></span></button>
-        <span class="row-status"><span class="pill">${t('Shortcut')}</span></span>
+          ${shortcutIconHtml(s)}<span class="row-name"><b>${esc(s.name)}</b><span class="row-state">${t('Shortcut')}</span></span></button>
+        <span class="row-version"></span><span class="row-net"></span>
         <span class="row-where small">${host ? `<span>${esc(host)}</span>` : ''}</span>
-        <span class="row-ports"></span>
-        <span class="row-folder"></span>
+        <span class="row-ports"></span><span class="row-auto"></span><span class="row-uptime"></span>
         <span class="row-actions"><button class="btn sm" type="button" data-shortcut="${esc(s.id)}" data-action="menu">${t('Edit')}</button>${shortcutMore(s)}</span>
       </div>`;
   }
@@ -899,11 +921,15 @@
       if (it && it.heading) return it.name ? [`<h3 class="list-heading">${esc(it.name)}</h3>`] : [];
       if (it && it.page) return [pageRow(it.page)];
       if (it && it.shortcut) { const s = shortcutById(it.shortcut); return s ? [shortcutRow(s)] : []; }
-      if (it && it.apps) return it.apps.flatMap((n) => {
-        if (n && n.page) return [pageRow(n.page)];
-        const a = appByName(n);
-        return a ? [appRow(a)] : [];
-      });
+      if (it && it.apps) {
+        // A folder is a group in the list: its name over its apps, like a folder row on Unraid's Docker page.
+        const rows = it.apps.flatMap((n) => {
+          if (n && n.page) return [pageRow(n.page)];
+          const a = appByName(n);
+          return a ? [appRow(a)] : [];
+        });
+        return rows.length ? [`<div class="list-group"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg><b>${esc(folderLabel(it.name))}</b><span class="muted small">${esc(t(rows.length === 1 ? '{n} app' : '{n} apps', { n: rows.length }))}</span></div>`, ...rows] : [];
+      }
       return [];
     }).join('');
   }
@@ -12718,7 +12744,7 @@ sudo ./install.sh</pre></div>`}` : '') +
     const app = e.target.closest('[data-app]');
     if (app && !menu.contains(app)) {
       const a = S.apps.find((x) => x.id === app.dataset.app); if (!a) return;
-      if (['start', 'restart'].includes(app.dataset.action)) return appCommand(a, app.dataset.action); // quick buttons in the list view
+      if (['start', 'restart', 'autostart', 'update'].includes(app.dataset.action)) return appCommand(a, app.dataset.action); // buttons in the list view
       if (app.dataset.action === 'open' && updating(a)) return updateLogWindow(a);
       if (app.dataset.action === 'open' && appUrl(a)) return openAppUrl(a);
       const r = app.getBoundingClientRect();
