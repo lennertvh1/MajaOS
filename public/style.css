@@ -2882,3 +2882,31 @@ body.list-drag, body.list-drag * { cursor: grabbing !important; user-select: non
 .bar-tip.side::before { top: calc(var(--arrow, 50%) - 5px); left: -5px; border-top: 1px solid var(--glass-line); border-left: 1px solid var(--glass-line); border-right: 0; border-bottom: 0; transform: rotate(-45deg); }
 .bar-tip.side.show { animation-name: bar-tip-side; }
 @keyframes bar-tip-side { from { opacity: 0; transform: translateX(-3px); } to { opacity: 1; transform: none; } }
+
+/* ---- Glass: the big windows (#win, #setWin, #pop) are pages next to the rail instead of windows above the page
+   (app.js opens them with show() and the class .paged). They fill the space under the header and slide in from the
+   side of the rail the button sits on (--slide: 1 = from below, -1 = from above). */
+[data-style="glass"] dialog.window.paged[open] {
+  position: fixed; z-index: 30; margin: 0; max-width: none; max-height: none; width: auto; height: auto;
+  inset: calc(var(--page-top, 76px) + 4px) max(16px, env(safe-area-inset-right, 0px)) 16px 100px;
+  border-radius: var(--r-win);
+}
+[data-style="glass"] dialog.window.paged.win-wide[open], [data-style="glass"] dialog.window.paged.file-win[open] { width: auto; }
+/* Nothing of the page below shows through: the page window is the page now. */
+[data-style="glass"] body:has(dialog.window.paged[open]:not(.window-minimized)) :is(.desk, #vmPage) { visibility: hidden; }
+/* No minimizing a page: the rail is how you move between them. */
+[data-style="glass"] dialog.window.paged :is(#winMinimize, #setMinimize, #popMinimize) { display: none; }
+[data-style="glass"] dialog.window.paged.settings-win[open] { display: grid; }
+@media (max-width: 880px) {
+  [data-style="glass"] dialog.window.paged[open] {
+    inset: calc(var(--page-top, 110px) + 2px) 8px calc(84px + env(safe-area-inset-bottom, 0px)) 8px;
+  }
+}
+/* The scroll effect: the page slides up (or down) into place, like scrolling along the rail. */
+[data-style="glass"] .slide-in { animation: rail-slide .38s cubic-bezier(.2, .8, .2, 1); }
+[data-style="glass"] dialog.window.paged.slide-in[open] { animation: rail-slide .38s cubic-bezier(.2, .8, .2, 1); }
+@keyframes rail-slide {
+  from { opacity: 0; transform: translateY(calc(var(--slide, 1) * 56px)) scale(.985); filter: blur(6px); }
+  to { opacity: 1; transform: none; filter: none; }
+}
+@media (prefers-reduced-motion: reduce) { [data-style="glass"] .slide-in, [data-style="glass"] dialog.window.paged.slide-in[open] { animation: none; } }

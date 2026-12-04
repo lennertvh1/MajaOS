@@ -89,6 +89,11 @@
   function setStyle(v) {
     if (v === 'glass') document.documentElement.dataset.style = v; else delete document.documentElement.dataset.style;
     try { localStorage.setItem('tb-style', STYLES.includes(v) ? v : 'majaos'); } catch (e) { /* private window */ }
+    // An open page window (e.g. Settings, where the style is chosen) switches between page and window right away.
+    for (const id of ['win', 'setWin', 'pop']) {
+      const d = document.getElementById(id);
+      if (d && d.open && d.classList.contains('paged') !== (v === 'glass')) { d.dataset.restyle = '1'; d.close(); d.showModal(); delete d.dataset.restyle; }
+    }
   }
   const styleNow = () => { try { const v = localStorage.getItem('tb-style'); return STYLES.includes(v) ? v : 'majaos'; } catch (e) { return 'majaos'; } };
   setStyle(styleNow());
@@ -393,6 +398,9 @@
   // can't click it). So the toasts live inside the topmost open modal dialog (or the body without one), and move along
   // when a dialog opens or closes. showModal is wrapped once to know the order the dialogs opened in.
   const modalStack = [];
+  // The windows that are pages in the Glass style (see the showModal wrapper below and markSysBar).
+  const PAGED_WINDOWS = ['win', 'setWin', 'pop'];
+  const glassPaged = () => document.documentElement.dataset.style === 'glass';
   function placeToasts() {
     const box = $('#toasts'); if (!box) return;
     for (let i = modalStack.length - 1; i >= 0; i--) if (!modalStack[i].open) modalStack.splice(i, 1);
@@ -402,7 +410,11 @@
   }
   if (window.HTMLDialogElement && !HTMLDialogElement.prototype.showModal.majaos) {
     const showModal = HTMLDialogElement.prototype.showModal;
-    HTMLDialogElement.prototype.showModal = function () { showModal.call(this); modalStack.push(this); placeToasts(); const bar = document.getElementById('minimizedWindows'); if (bar && bar.children.length) { bar.hidden = false; this.appendChild(bar); } };
+    HTMLDialogElement.prototype.showModal = function () {
+      // Glass: the big windows are pages next to the rail (show(), not modal), so the rail and the header stay usable.
+      if (PAGED_WINDOWS.includes(this.id) && glassPaged()) { this.classList.add('paged'); this.show(); return; }
+      this.classList.remove('paged');
+      showModal.call(this); modalStack.push(this); placeToasts(); const bar = document.getElementById('minimizedWindows'); if (bar && bar.children.length) { bar.hidden = false; this.appendChild(bar); } };
     HTMLDialogElement.prototype.showModal.majaos = true;
     const closeDialog = HTMLDialogElement.prototype.close;
     HTMLDialogElement.prototype.close = function (...args) {
@@ -2594,6 +2606,7 @@
     const [kind, a, b] = w;
     const open = { storage: () => storageWindow(), shares: () => sharesWindow(), backup: () => backupWindow(a), system: () => systemWindow(),
       ai: () => aiWindow(), vm: () => vmEditWindow(a, b || 'general') }[kind];
+    railWin = ['storage', 'shares', 'backup'].includes(kind) ? kind : null; // the rail lights up the page that came back
     if (open) open(); else forgetWindow();
   }
   function openWindow(title, html, after) {
@@ -2610,7 +2623,12 @@
     body.innerHTML = html;
     win.classList.remove('window-minimized');
     mountTaskbar(win);
+    if (glassPaged()) {
+      if (setWin.open) closeSettings();
+      if (pop.open) { closePop(); history.replaceState(null, '', underHash || location.pathname + location.search); }
+    }
     if (!win.open) win.showModal();
+    markSysBar();
     if (after) after(body);
   }
   $('#winClose').addEventListener('click', () => { minimizingWindow = false; win.close(); });
@@ -2639,7 +2657,7 @@
   win.addEventListener('click', (e) => { if (e.target.closest('a[href^="#settings"]')) win.close(); });
   win.addEventListener('click', (e) => { if (e.target === win || e.target.closest('[data-close]')) win.close(); });
   // The close event comes asynchronously: if a new window is already open by then, don't empty that one.
-  win.addEventListener('close', () => { if (minimizingWindow) { minimizingWindow = false; return; } forgetWindow(); if (onWinClose) { onWinClose(); onWinClose = null; } if (!win.open) $('#winBody').innerHTML = ''; });
+  win.addEventListener('close', () => { if (win.dataset.restyle) return; if (minimizingWindow) { minimizingWindow = false; return; } railWin = null; markSysBar(); forgetWindow(); if (onWinClose) { onWinClose(); onWinClose = null; } if (!win.open) $('#winBody').innerHTML = ''; });
 
   // Own confirmation (also works where confirm() is blocked).
   // With checkLabel a checkbox is added and ask() returns { checked } instead of true.
@@ -11920,8 +11938,22 @@ sudo ./install.sh</pre></div>`}` : '') +
   }
   // The menu bar: the settings, the store or Files on top, the VM page, or the dashboard.
   function markSysBar() {
-    const on = settingsHash() ? 'settings' : popKindOf(location.hash) || (currentView() === 'vms' ? 'vms' : 'home');
+    const winPage = glassPaged() && win.open && win.classList.contains('paged');
+    const on = winPage ? railWin || '' : settingsHash() ? 'settings' : popKindOf(location.hash) || (currentView() === 'vms' ? 'vms' : 'home');
     $$('#sysBar [data-sys]').forEach((b) => { if (b.dataset.sys === on) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); });
+    slidePage(on, winPage ? win : { settings: setWin, store: pop, files: pop, vms: $('#vmPage'), home: $('#desk') }[on]);
+  }
+  // Glass: moving to a page lower in the rail scrolls the new page up into view, a page higher up scrolls it down,
+  // so the rail reads as one long column of pages.
+  const RAIL = ['home', 'storage', 'shares', 'files', 'vms', 'store', 'backup', 'settings'];
+  let railAt = 'home', railWin = null, railEl = null;
+  function slidePage(to, el) {
+    const same = to === railAt && el === railEl;
+    const a = RAIL.indexOf(railAt), b = RAIL.indexOf(to);
+    railAt = to; railEl = el;
+    if (same || !el || !glassPaged() || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    el.style.setProperty('--slide', a < 0 || b < 0 || a === b ? 1 : b > a ? 1 : -1);
+    el.classList.remove('slide-in'); void el.offsetWidth; el.classList.add('slide-in');
   }
   // When the menu bar shows only icons: the name in a label under the button, right away on hover or keyboard focus
   // (not the browser's tooltip, which waits). Fixed in the page, because the bar itself scrolls and would clip it.
@@ -12005,6 +12037,7 @@ sudo ./install.sh</pre></div>`}` : '') +
       if (!settingsHash() && !location.hash.startsWith('#files')) { location.replace('#files'); return; }
     }
     const inSettings = settingsHash();
+    if (glassPaged() && win.open && win.classList.contains('paged')) win.close();
     if (!inSettings && !popKindOf(location.hash)) { underHash = location.hash; try { sessionStorage.setItem('tb-under', underHash); } catch (e) { /* private mode */ } }
     document.body.classList.toggle('m-apps', location.hash === '#apps'); // the Apps tile on a phone
     const view = currentView();
@@ -12036,6 +12069,7 @@ sudo ./install.sh</pre></div>`}` : '') +
   $('#popClose').addEventListener('click', () => { location.hash = underHash || ''; });
   pop.addEventListener('click', (e) => { if (e.target === pop) location.hash = underHash || ''; });
   pop.addEventListener('close', () => {
+    if (pop.dataset.restyle) return;
     if (popMinimizing) { popMinimizing = false; return; }
     const h = location.hash;
     if (h === '#store' || h.startsWith('#files')) location.hash = underHash || '';
@@ -12061,6 +12095,21 @@ sudo ./install.sh</pre></div>`}` : '') +
   mqPhone.addEventListener('change', () => { if (setWin.open && settingsHash()) showSettings(true); });
   setWin.addEventListener('click', (e) => { if (e.target === setWin) closeSettings(); });
   setWin.addEventListener('cancel', (e) => { e.preventDefault(); closeSettings(); }); // Escape
+  // Glass: a page window isn't modal, so Escape doesn't close it by itself. It goes back like its close button,
+  // unless a dialog or a menu above it takes the key.
+  document.addEventListener('keydown', (e) => {
+    if (e.key !== 'Escape' || e.defaultPrevented || !glassPaged()) return;
+    if (modalStack.some((d) => d.open) || document.querySelector('.menu:not([hidden])')) return;
+    if (win.open && win.classList.contains('paged')) $('#winClose').click();
+    else if (setWin.open && setWin.classList.contains('paged')) closeSettings();
+    else if (pop.open && pop.classList.contains('paged')) $('#popClose').click();
+  });
+  // The page windows start under the header, whatever its height (it wraps onto two rows on a phone).
+  (function trackTopbar() {
+    const bar = $('.topbar');
+    if (!bar || !window.ResizeObserver) return;
+    new ResizeObserver(() => document.documentElement.style.setProperty('--page-top', bar.offsetHeight + 'px')).observe(bar);
+  })();
   window.addEventListener('hashchange', () => { if (!$('.topnav').hidden) route(); });
 
   function setChrome(on) {
@@ -12942,6 +12991,8 @@ sudo ./install.sh</pre></div>`}` : '') +
     if (open) {
       if (open.dataset.open === 'ai' && S.ai && S.ai.enabled === false) return;
       closeFolder();
+      railWin = RAIL.includes(open.dataset.open) ? open.dataset.open : null;
+      if (glassPaged() && open.dataset.open === 'home' && setWin.open) closeSettings();
       ({ home: goHome, system: systemWindow, storage: storageWindow, shares: sharesWindow, files: () => filesOpen('', ''), backup: () => backupWindow(), vms: () => { location.hash = 'vms'; }, store: () => { if (location.hash !== '#store') location.hash = 'store'; else showPop('store'); }, ai: aiWindow })[open.dataset.open]();
       return;
     }
