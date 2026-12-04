@@ -2772,8 +2772,8 @@ body.list-drag, body.list-drag * { cursor: grabbing !important; user-select: non
 [data-style="glass"] .minimized-windows { border-radius: 20px; backdrop-filter: var(--blur); -webkit-backdrop-filter: var(--blur); }
 
 /* Controls: capsule buttons and segmented controls, rounded fields. */
-[data-style="glass"] .btn { border-radius: 99px; padding: 0 1.15rem; box-shadow: var(--glass-hi); transition: transform .12s ease, filter .12s ease; }
-[data-style="glass"] .btn.sm { border-radius: 99px; padding: 0 0.85rem; }
+[data-style="glass"] .btn { border-radius: 99px; box-shadow: var(--glass-hi); transition: transform .12s ease, filter .12s ease; }
+[data-style="glass"] .btn.sm { border-radius: 99px; }
 [data-style="glass"] .btn:active:not([disabled]) { transform: scale(.97); }
 [data-style="glass"] .btn.primary { box-shadow: 0 6px 16px -8px color-mix(in srgb, var(--accent) 70%, transparent); }
 [data-style="glass"] .field, [data-style="glass"] .file-edit { border-radius: var(--r-field); background: var(--glass-strong); }
@@ -2798,3 +2798,87 @@ body.list-drag, body.list-drag * { cursor: grabbing !important; user-select: non
 [data-style="glass"] .app { border-radius: 22px; }
 [data-style="glass"] .app-icon { border-radius: 26%; box-shadow: 0 12px 24px -14px rgba(0, 0, 0, .45), inset 0 0 0 1px rgba(255, 255, 255, .25); }
 [data-style="glass"] .app-grid.app-list { border-radius: var(--r-card); box-shadow: var(--glass-hi), var(--shade); backdrop-filter: var(--blur); -webkit-backdrop-filter: var(--blur); }
+
+/* ---- Glass layout: "islands". Nothing is a bar any more; everything floats as its own piece of glass.
+   The header is three islands (name, search in the middle, buttons), the system pages are a rail that floats on the
+   left (a floating tab bar at the bottom on a narrow screen), and on the dashboard the apps take the stage with the
+   widgets on the right like a control centre. */
+[data-style="glass"] .topbar { background: transparent; border-bottom: 0; padding-top: 14px; padding-bottom: 10px; }
+[data-style="glass"] .topbar::before { backdrop-filter: none; -webkit-backdrop-filter: none; }
+[data-style="glass"] :is(.brand, .top-actions, .topnav) {
+  background: var(--glass); border: 1px solid var(--glass-line); border-radius: 99px;
+  box-shadow: var(--glass-hi), var(--shade); backdrop-filter: var(--blur); -webkit-backdrop-filter: var(--blur);
+}
+[data-style="glass"] .brand { padding: 6px 14px 6px 10px; flex: 0 1 auto; }
+[data-style="glass"] .brand-mark { width: 1.9rem; height: 1.9rem; padding: 5px; border-radius: 50%; background: var(--accent); fill: var(--accent-ink); }
+[data-style="glass"] .top-actions, [data-style="glass"] .topnav { padding: 4px; gap: 2px; margin-left: 0; }
+[data-style="glass"] .topnav { margin-left: auto; }
+[data-style="glass"] :is(.top-actions, .topnav) .nav-btn { border-radius: 99px; min-width: 2.4rem; min-height: 2.4rem; justify-content: center; }
+[data-style="glass"] .topnav .nav-btn { color: var(--accent); }
+[data-style="glass"] .top-pill { border-radius: 99px; }
+[data-style="glass"] .topbar .spot { flex: 1 1 18rem; max-width: 34rem; margin: 0 auto; }
+[data-style="glass"] .spot-bar { border-radius: 99px; height: 2.9rem; padding: 0 1.1rem; }
+[data-style="glass"] .spot-panel { border-radius: 24px; }
+
+/* The rail: the system pages, floating on the left, icons in round buttons; the name shows beside it (#barTip). */
+@media (min-width: 881px) {
+  [data-style="glass"] .shell:has(> .topbar #sysBar:not([hidden])) { padding-left: 84px; }
+  [data-style="glass"] .topbar .sysbar {
+    position: fixed; z-index: 41; left: 16px; top: 50%; transform: translateY(-50%);
+    flex-direction: column; gap: 4px; margin: 0; padding: 7px; max-height: calc(100dvh - 32px); overflow-y: auto;
+    border-radius: 30px; background: var(--glass); box-shadow: var(--glass-hi), var(--shade);
+    backdrop-filter: var(--blur); -webkit-backdrop-filter: var(--blur);
+  }
+  [data-style="glass"] .topbar .sys-btn { width: 46px; height: 46px; padding: 0; justify-content: center; border-radius: 50%; border: 0; }
+  [data-style="glass"] .topbar .sys-btn svg { width: 21px; height: 21px; }
+  [data-style="glass"] .topbar .sys-btn > span:not(.nav-dot) { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  [data-style="glass"] .topbar .sys-btn[aria-current="page"] { background: var(--accent); color: var(--accent-ink); box-shadow: 0 8px 18px -8px color-mix(in srgb, var(--accent) 80%, transparent); }
+  [data-style="glass"] .topbar .sys-btn[aria-current="page"] svg { color: var(--accent-ink); }
+  [data-style="glass"] .topbar .sys-btn.has-dot .nav-dot { top: 6px; right: 6px; }
+  /* The settings button sits apart at the end of the rail. */
+  [data-style="glass"] .topbar .sys-btn[data-sys="settings"] { margin-top: 10px; position: relative; }
+  [data-style="glass"] .topbar .sys-btn[data-sys="settings"]::before { content: ""; position: absolute; top: -8px; left: 10px; right: 10px; border-top: 1px solid var(--glass-line); }
+
+  /* Dashboard: the apps in front, the widgets on the right. */
+  [data-style="glass"] .desk:not(.no-widgets) { grid-template-columns: minmax(0, 1fr) minmax(clamp(260px, 19vw, 300px), clamp(300px, 22vw, 360px)); grid-auto-flow: row dense; max-width: 1560px; }
+  [data-style="glass"] .desk:not(.no-widgets) > #widgets { grid-column: 2; position: sticky; top: 88px; }
+  [data-style="glass"] .desk:not(.no-widgets) > .apps-area { grid-column: 1; }
+  [data-style="glass"] .apps-title h1, [data-style="glass"] #appsTitle { font-size: clamp(1.8rem, 1.2rem + 1vw, 2.4rem); letter-spacing: -.03em; }
+  [data-style="glass"] .clock-widget { text-align: right; }
+}
+/* Narrow screens: the rail becomes a floating tab bar at the bottom; AI joins the buttons at the top. */
+@media (max-width: 880px) {
+  [data-style="glass"] .topbar .sysbar {
+    position: fixed; z-index: 42; order: 0; flex: none; left: 50%; right: auto; transform: translateX(-50%);
+    bottom: calc(12px + env(safe-area-inset-bottom, 0px)); margin: 0; max-width: calc(100vw - 24px);
+    padding: 6px; gap: 2px; border-radius: 99px; background: var(--glass-strong); box-shadow: var(--glass-hi), var(--shade);
+    backdrop-filter: var(--blur); -webkit-backdrop-filter: var(--blur);
+  }
+  [data-style="glass"] .topbar .sys-btn { width: 44px; height: 44px; padding: 0; justify-content: center; border-radius: 50%; border: 0; }
+  [data-style="glass"] .topbar .sys-btn > span:not(.nav-dot) { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  [data-style="glass"] .topbar .sys-btn[aria-current="page"] { background: var(--accent); color: var(--accent-ink); }
+  [data-style="glass"] .topbar .sys-btn[aria-current="page"] svg { color: var(--accent-ink); }
+  [data-style="glass"] .topnav {
+    position: static; order: 2; width: auto; padding: 4px; margin-left: auto; flex: none;
+    background: var(--glass); border: 1px solid var(--glass-line); border-radius: 99px; overflow: visible;
+  }
+  [data-style="glass"] .topnav .nav-btn { flex: none; flex-direction: row; min-width: 40px; min-height: 40px; padding: 8px; }
+  [data-style="glass"] .topnav .nav-btn span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  [data-style="glass"] .top-actions { order: 3; margin-left: 0; }
+  [data-style="glass"] .desk, [data-style="glass"] .page { padding-bottom: calc(96px + env(safe-area-inset-bottom, 0px)); }
+  [data-style="glass"] .toasts { bottom: calc(84px + env(safe-area-inset-bottom, 0px)); }
+}
+/* A phone: the name, AI and the buttons on one row, the search under them; smaller tab bar buttons. */
+@media (max-width: 560px) {
+  [data-style="glass"] .topbar { row-gap: 10px; column-gap: 6px; }
+  [data-style="glass"] .brand { flex: none; padding: 5px; }
+  [data-style="glass"] .brand-name { display: none; }
+  [data-style="glass"] .topbar .spot { order: 4; flex: 1 1 100%; }
+  [data-style="glass"] .top-actions .nav-btn, [data-style="glass"] .topnav .nav-btn { min-width: 36px; min-height: 36px; padding: 6px; }
+  [data-style="glass"] .topbar .sys-btn { width: 40px; height: 40px; }
+  [data-style="glass"] .topbar .sysbar { padding: 5px; }
+}
+/* The name of a rail button: beside it, the arrow on the left. */
+.bar-tip.side::before { top: calc(var(--arrow, 50%) - 5px); left: -5px; border-top: 1px solid var(--glass-line); border-left: 1px solid var(--glass-line); border-right: 0; border-bottom: 0; transform: rotate(-45deg); }
+.bar-tip.side.show { animation-name: bar-tip-side; }
+@keyframes bar-tip-side { from { opacity: 0; transform: translateX(-3px); } to { opacity: 1; transform: none; } }

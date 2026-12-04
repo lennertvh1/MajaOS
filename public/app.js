@@ -11939,9 +11939,19 @@ sudo ./install.sh</pre></div>`}` : '') +
       tip.textContent = l.textContent;
       tip.hidden = false;
       const r = b.getBoundingClientRect(), w = tip.offsetWidth;
-      tip.style.left = Math.max(8, Math.min(r.left + r.width / 2 - w / 2, innerWidth - w - 8)) + 'px';
-      tip.style.top = (r.bottom + 8) + 'px';
-      tip.style.setProperty('--arrow', (r.left + r.width / 2 - parseFloat(tip.style.left)) + 'px');
+      // A bar standing upright (the rail of the Glass style) gets its names beside it, else under it.
+      const side = getComputedStyle(bar).flexDirection === 'column';
+      tip.classList.toggle('side', side);
+      if (side) {
+        const h = tip.offsetHeight;
+        tip.style.left = (r.right + 12) + 'px';
+        tip.style.top = Math.max(8, r.top + r.height / 2 - h / 2) + 'px';
+        tip.style.setProperty('--arrow', (r.top + r.height / 2 - parseFloat(tip.style.top)) + 'px');
+      } else {
+        tip.style.left = Math.max(8, Math.min(r.left + r.width / 2 - w / 2, innerWidth - w - 8)) + 'px';
+        tip.style.top = (r.bottom + 8) + 'px';
+        tip.style.setProperty('--arrow', (r.left + r.width / 2 - parseFloat(tip.style.left)) + 'px');
+      }
       tip.classList.remove('show'); void tip.offsetWidth; tip.classList.add('show');
     };
     bar.addEventListener('pointerover', (e) => { const b = e.target.closest('.sys-btn'); if (b && b !== owner && e.pointerType !== 'touch') show(b); });
