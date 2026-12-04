@@ -84,6 +84,28 @@
   }
   const themeNow = () => { try { return localStorage.getItem('tb-theme') || 'auto'; } catch (e) { return 'auto'; } };
   setTheme(themeNow());
+  // Style per device, apart from light or dark: the MajaOS landscape, or Glass (frosted glass on soft colours).
+  const STYLES = ['majaos', 'glass'];
+  function setStyle(v) {
+    if (v === 'glass') document.documentElement.dataset.style = v; else delete document.documentElement.dataset.style;
+    try { localStorage.setItem('tb-style', STYLES.includes(v) ? v : 'majaos'); } catch (e) { /* private window */ }
+  }
+  const styleNow = () => { try { const v = localStorage.getItem('tb-style'); return STYLES.includes(v) ? v : 'majaos'; } catch (e) { return 'majaos'; } };
+  setStyle(styleNow());
+  // The theme cards (with a small preview) and the light/dark choice, used in Settings > General and the welcome wizard.
+  function themeChoicesHtml(title = true) {
+    const style = styleNow(), mode = themeNow();
+    return `<h2 class="pane-title">${t('Theme')}${title ? ' ' + hint(t('Applies to this device only.')) : ''}</h2>
+      <div class="theme-choices" role="radiogroup" aria-label="${t('Theme')}">${[['majaos', 'MajaOS', t('A landscape at dusk')], ['glass', t('Glass'), t('Frosted glass on soft colours')]].map(([k, name, sub]) => `
+        <label class="theme-card"><input type="radio" name="uistyle" value="${k}"${k === style ? ' checked' : ''}>
+          <span class="theme-prev theme-prev-${k}" aria-hidden="true"><i></i><i></i><i></i></span>
+          <span class="theme-name">${esc(name)}</span><span class="theme-sub">${esc(sub)}</span></label>`).join('')}
+      </div>
+      <h2 class="pane-title">${t('Light or dark')}</h2>
+      <div class="choice-row" role="radiogroup" aria-label="${t('Light or dark')}">${[['auto', t('Automatic')], ['light', t('Light')], ['dark', t('Dark')]].map(([k, name]) => `
+        <label class="choice"><input type="radio" name="theme" value="${k}"${k === mode ? ' checked' : ''}><span>${esc(name)}</span></label>`).join('')}
+      </div>`;
+  }
 
   function bytes(n) {
     if (n == null || Number.isNaN(n)) return '–';
@@ -7778,7 +7800,7 @@
   }
 
   function generalPane(el) {
-    const theme = themeNow(), clock = S.config.clock || 'auto';
+    const clock = S.config.clock || 'auto';
     const sample = (c) => new Date(2026, 0, 1, 14, 30).toLocaleTimeString(LOCALE, { hour: 'numeric', minute: '2-digit', ...clockOpts(c) });
     el.innerHTML = `
       <h2 class="pane-title">${t('Language')} ${hint(t('Applies to everyone who uses MajaOS on this server.'))}</h2>
@@ -7786,10 +7808,7 @@
       <h2 class="pane-title">${t('Experience level')} ${hint(t('Applies to everyone who uses MajaOS on this server.'))}</h2>
       <div class="experience-choices" role="radiogroup" aria-label="${t('Experience level')}">${experienceChoiceHtml(S.config.experience)}</div>
       ${experienceLevel() === 'beginner' && explainHidden().length ? `<p><button class="btn sm" type="button" data-explain-reset>${t('Show all explanations again')}</button></p>` : ''}
-      <h2 class="pane-title">${t('Theme')} ${hint(t('Applies to this device only.'))}</h2>
-      <div class="choice-row" role="radiogroup" aria-label="${t('Theme')}">${[['auto', t('Automatic')], ['light', t('Light (morning mist)')], ['dark', t('Dark (evening)')]].map(([k, name]) => `
-        <label class="choice"><input type="radio" name="theme" value="${k}"${k === theme ? ' checked' : ''}><span>${esc(name)}</span></label>`).join('')}
-      </div>
+      ${themeChoicesHtml()}
       <h2 class="pane-title">${t('Time format')} ${hint(t('Applies to everyone who uses MajaOS on this server.'))}</h2>
       <div class="choice-row" role="radiogroup" aria-label="${t('Time format')}">${[['auto', t('Follow the language')], ['24', t('24-hour')], ['12', t('12-hour')]].map(([k, name]) => `
         <label class="choice"><input type="radio" name="clock" value="${k}"${k === clock ? ' checked' : ''}><span>${esc(name)} · ${esc(sample(k))}</span></label>`).join('')}
@@ -7820,6 +7839,7 @@
     });
     el.onchange = async (e) => {
       if (e.target.name === 'theme') { setTheme(e.target.value); return; }
+      if (e.target.name === 'uistyle') { setStyle(e.target.value); return; }
       if (e.target.name === 'experience') {
         try {
           const r = await api.post('/api/settings', { experience: e.target.value });
@@ -12634,11 +12654,10 @@ sudo ./install.sh</pre></div>`}` : '') +
               : t('In a few steps your server is ready: your own password, a name, storage and extra security. You can change everything later in Settings.')}</p>
             <h2 class="pane-title">${t('Language')}</h2>
             ${langSelect()}
-            <h2 class="pane-title">${t('Theme')}</h2>
-            <div class="choice-row" role="radiogroup" aria-label="${t('Theme')}">${[['auto', t('Automatic')], ['light', t('Light (morning mist)')], ['dark', t('Dark (evening)')]].map(([k, name]) => `
-              <label class="choice"><input type="radio" name="theme" value="${k}"${k === themeNow() ? ' checked' : ''}><span>${esc(name)}</span></label>`).join('')}</div>`;
+            ${themeChoicesHtml(false)}`;
           el.onchange = async (e) => {
             if (e.target.name === 'theme') { setTheme(e.target.value); return; }
+            if (e.target.name === 'uistyle') { setStyle(e.target.value); return; }
             if (e.target.name !== 'lang') return;
             const sel = e.target, prev = LANG;
             try { await onbSetLanguage(sel.value); }

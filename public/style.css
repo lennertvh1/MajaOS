@@ -2655,3 +2655,146 @@ body.list-drag, body.list-drag * { cursor: grabbing !important; user-select: non
 .list-sort:hover { color: var(--text); }
 .list-sort.on { color: var(--accent); }
 .list-sort:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+/* ---- theme choice (Settings > General, welcome wizard): a card with a small preview per style */
+.theme-choices { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 190px), 1fr)); gap: 12px; margin-top: 10px; max-width: 520px; }
+.theme-card { position: relative; display: grid; gap: 2px; padding: 8px 8px 10px; border-radius: 16px; border: 1px solid var(--glass-line); background: var(--glass); cursor: pointer; }
+.theme-card input { position: absolute; opacity: 0; }
+.theme-card:has(input:checked) { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
+.theme-card:has(input:focus-visible) { outline: 2px solid var(--accent); outline-offset: 2px; }
+.theme-name { font-weight: 600; font-size: 14px; padding: 6px 4px 0; }
+.theme-sub { font-size: 12.5px; color: var(--muted); padding: 0 4px; }
+/* The previews keep their own colours: they show the style, not the current one. */
+.theme-prev { position: relative; display: block; height: 86px; border-radius: 10px; overflow: hidden; }
+.theme-prev i { position: absolute; display: block; }
+.theme-prev-majaos { background: linear-gradient(#b9d4e2, #dbe8e9 62%, #efe9d8); }
+.theme-prev-majaos i:nth-child(1) { inset: auto -10% -30% -10%; height: 55%; border-radius: 50% 50% 0 0; background: #7fa39a; }
+.theme-prev-majaos i:nth-child(2) { left: 10%; top: 16%; width: 34%; height: 40%; border-radius: 8px; background: rgba(255, 255, 255, .6); border: 1px solid rgba(255, 255, 255, .85); }
+.theme-prev-majaos i:nth-child(3) { left: 50%; top: 16%; width: 40%; height: 26%; border-radius: 8px; background: rgba(255, 255, 255, .6); border: 1px solid rgba(255, 255, 255, .85); }
+.theme-prev-glass {
+  background: radial-gradient(at 15% 20%, #a9c8ff 0, transparent 55%), radial-gradient(at 90% 10%, #f1c4ff 0, transparent 50%),
+    radial-gradient(at 80% 95%, #ffd6b8 0, transparent 55%), radial-gradient(at 10% 95%, #b7efe3 0, transparent 50%), #eef1f8;
+}
+.theme-prev-glass i { border-radius: 12px; background: rgba(255, 255, 255, .5); border: 1px solid rgba(255, 255, 255, .8); box-shadow: 0 6px 14px -8px rgba(40, 50, 90, .35); backdrop-filter: blur(6px); }
+.theme-prev-glass i:nth-child(1) { left: 10%; top: 16%; width: 36%; height: 68%; }
+.theme-prev-glass i:nth-child(2) { left: 52%; top: 16%; width: 38%; height: 30%; }
+.theme-prev-glass i:nth-child(3) { left: 52%; top: 54%; width: 38%; height: 30%; border-radius: 99px; background: rgba(10, 116, 232, .85); border-color: transparent; }
+
+/* =====================================================================================
+   Style: Glass. Clean frosted glass on soft colours, in the spirit of iOS and One UI.
+   Its own wallpaper, type, shapes and colours; light and dark both work (data-theme / the system).
+   ===================================================================================== */
+:root[data-style="glass"] {
+  --text: #1c1c1e; --muted: #5d6272; --faint: #8e93a1;
+  --body-bg: #eef1f8;
+  --mesh: radial-gradient(at 12% 16%, #c6d9ff 0, transparent 46%), radial-gradient(at 90% 8%, #f3d2ff 0, transparent 42%),
+    radial-gradient(at 82% 88%, #ffdcc4 0, transparent 46%), radial-gradient(at 14% 92%, #c4efe6 0, transparent 46%),
+    radial-gradient(at 50% 50%, #f6f7fb 0, transparent 70%);
+  --glass: rgba(255, 255, 255, .5); --glass-strong: rgba(255, 255, 255, .72);
+  --glass-line: rgba(255, 255, 255, .72); --glass-hover: rgba(255, 255, 255, .62);
+  --glass-hi: inset 0 1px 0 rgba(255, 255, 255, .75);
+  --shade: 0 22px 50px -26px rgba(40, 52, 96, .38), 0 2px 6px -2px rgba(40, 52, 96, .08);
+  --track: rgba(60, 60, 67, .12);
+  --ok: #1e8e4e; --warn: #b25a00; --bad: #d1242f; --accent: #0a6fdf; --accent-ink: #ffffff;
+  --link-up: #1e8e4e;
+  --pool-1: #0a6fdf; --pool-2: #7a4fd6; --pool-3: #1e8e4e; --pool-4: #c26a00; --pool-5: #d03a80;
+  --folder-bg: rgba(255, 255, 255, .46); --folder-ring: rgba(255, 255, 255, .7);
+  --blur: blur(40px) saturate(1.8);
+  --r-card: 26px; --r-win: 30px; --r-field: 12px;
+}
+:root[data-style="glass"][data-theme="dark"] {
+  color-scheme: dark;
+  --text: #f5f5f7; --muted: #a3a8b6; --faint: #757b8a;
+  --body-bg: #0a0c13;
+  --mesh: radial-gradient(at 10% 14%, #1e3d8f 0, transparent 48%), radial-gradient(at 92% 10%, #4a1f70 0, transparent 44%),
+    radial-gradient(at 84% 90%, #5a2a20 0, transparent 46%), radial-gradient(at 12% 92%, #0d4b58 0, transparent 46%);
+  --glass: rgba(44, 48, 62, .42); --glass-strong: rgba(36, 40, 54, .74);
+  --glass-line: rgba(255, 255, 255, .13); --glass-hover: rgba(255, 255, 255, .09);
+  --glass-hi: inset 0 1px 0 rgba(255, 255, 255, .1);
+  --shade: 0 24px 54px -26px rgba(0, 0, 0, .75), 0 2px 6px -2px rgba(0, 0, 0, .3);
+  --track: rgba(255, 255, 255, .13);
+  --ok: #4cd47a; --warn: #ffb340; --bad: #ff6b63; --accent: #4ba3ff; --accent-ink: #03203f;
+  --link-up: #4cd47a;
+  --pool-1: #4ba3ff; --pool-2: #b28cff; --pool-3: #4cd47a; --pool-4: #ffb340; --pool-5: #ff7ab8;
+  --folder-bg: rgba(255, 255, 255, .14); --folder-ring: rgba(255, 255, 255, .22);
+}
+@media (prefers-color-scheme: dark) {
+  :root[data-style="glass"]:not([data-theme="light"]) {
+    color-scheme: dark;
+    --text: #f5f5f7; --muted: #a3a8b6; --faint: #757b8a;
+    --body-bg: #0a0c13;
+    --mesh: radial-gradient(at 10% 14%, #1e3d8f 0, transparent 48%), radial-gradient(at 92% 10%, #4a1f70 0, transparent 44%),
+      radial-gradient(at 84% 90%, #5a2a20 0, transparent 46%), radial-gradient(at 12% 92%, #0d4b58 0, transparent 46%);
+    --glass: rgba(44, 48, 62, .42); --glass-strong: rgba(36, 40, 54, .74);
+    --glass-line: rgba(255, 255, 255, .13); --glass-hover: rgba(255, 255, 255, .09);
+    --glass-hi: inset 0 1px 0 rgba(255, 255, 255, .1);
+    --shade: 0 24px 54px -26px rgba(0, 0, 0, .75), 0 2px 6px -2px rgba(0, 0, 0, .3);
+    --track: rgba(255, 255, 255, .13);
+    --ok: #4cd47a; --warn: #ffb340; --bad: #ff6b63; --accent: #4ba3ff; --accent-ink: #03203f;
+    --link-up: #4cd47a;
+    --pool-1: #4ba3ff; --pool-2: #b28cff; --pool-3: #4cd47a; --pool-4: #ffb340; --pool-5: #ff7ab8;
+    --folder-bg: rgba(255, 255, 255, .14); --folder-ring: rgba(255, 255, 255, .22);
+  }
+}
+
+/* Wallpaper: soft colour fields instead of the landscape. */
+[data-style="glass"] .wallpaper { display: none; }
+[data-style="glass"] { background: var(--body-bg); }
+[data-style="glass"] body { background: transparent; }
+[data-style="glass"] body::before {
+  content: ""; position: fixed; inset: -10%; z-index: -1; pointer-events: none;
+  background: var(--mesh), var(--body-bg); filter: blur(30px);
+}
+
+/* Type: the system's own font (San Francisco, One UI Sans, Segoe UI, Roboto). */
+[data-style="glass"] body, [data-style="glass"] .window, [data-style="glass"] .menu {
+  font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Samsung One", "SamsungOne", "Segoe UI Variable Text", "Segoe UI", Roboto, system-ui, sans-serif;
+  letter-spacing: -.006em;
+}
+[data-style="glass"] .win-head h2, [data-style="glass"] .pane-title, [data-style="glass"] .brand-name { letter-spacing: -.02em; font-weight: 650; }
+
+/* Glass surfaces: thicker frost, a light edge on top, softer shadow, rounder corners. */
+[data-style="glass"] :is(.widget, .panel, .apps-bar .search, .files-filter, .seg, .toast, .spot-bar, .spot-panel):not(.clock-widget) {
+  backdrop-filter: var(--blur); -webkit-backdrop-filter: var(--blur);
+  box-shadow: var(--glass-hi), var(--shade);
+}
+[data-style="glass"] .widget { border-radius: var(--r-card); }
+[data-style="glass"] .panel { border-radius: var(--r-win); }
+[data-style="glass"] .window { border-radius: var(--r-win); box-shadow: var(--glass-hi), var(--shade); }
+[data-style="glass"] .window::before { backdrop-filter: var(--blur); -webkit-backdrop-filter: var(--blur); }
+[data-style="glass"] .window::backdrop { background: rgba(10, 14, 28, .16); backdrop-filter: blur(10px) saturate(1.2); -webkit-backdrop-filter: blur(10px) saturate(1.2); }
+[data-style="glass"] .menu {
+  border-radius: 18px; padding: 6px; box-shadow: var(--glass-hi), var(--shade);
+  backdrop-filter: var(--blur); -webkit-backdrop-filter: var(--blur);
+}
+[data-style="glass"] .topbar { background: color-mix(in srgb, var(--body-bg) 38%, transparent); border-bottom: 1px solid var(--glass-line); }
+[data-style="glass"] .topbar::before { backdrop-filter: var(--blur); -webkit-backdrop-filter: var(--blur); }
+[data-style="glass"] .minimized-windows { border-radius: 20px; backdrop-filter: var(--blur); -webkit-backdrop-filter: var(--blur); }
+
+/* Controls: capsule buttons and segmented controls, rounded fields. */
+[data-style="glass"] .btn { border-radius: 99px; padding: 0 1.15rem; box-shadow: var(--glass-hi); transition: transform .12s ease, filter .12s ease; }
+[data-style="glass"] .btn.sm { border-radius: 99px; padding: 0 0.85rem; }
+[data-style="glass"] .btn:active:not([disabled]) { transform: scale(.97); }
+[data-style="glass"] .btn.primary { box-shadow: 0 6px 16px -8px color-mix(in srgb, var(--accent) 70%, transparent); }
+[data-style="glass"] .field, [data-style="glass"] .file-edit { border-radius: var(--r-field); background: var(--glass-strong); }
+[data-style="glass"] .field:focus, [data-style="glass"] .file-edit:focus { outline: 0; box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 35%, transparent); border-color: var(--accent); }
+[data-style="glass"] .seg { border-radius: 99px; background: var(--track); border-color: transparent; box-shadow: none; backdrop-filter: none; -webkit-backdrop-filter: none; }
+[data-style="glass"] .seg button { border-radius: 99px; }
+[data-style="glass"] .seg button[aria-checked="true"] { background: var(--glass-strong); box-shadow: 0 2px 8px -2px rgba(0, 0, 0, .18); }
+[data-style="glass"] .choice span { border-radius: 99px; background: var(--glass-strong); }
+[data-style="glass"] .choice input:checked + span { background: var(--accent); color: var(--accent-ink); border-color: transparent; box-shadow: none; }
+[data-style="glass"] :is(.choice-card, details.adv, .theme-card) { border-radius: 20px; }
+[data-style="glass"] .toggle-ui { width: 51px; height: 31px; }
+[data-style="glass"] .toggle-ui::after { width: 27px; height: 27px; top: 2px; left: 2px; box-shadow: 0 3px 8px rgba(0, 0, 0, .2), 0 1px 1px rgba(0, 0, 0, .12); }
+[data-style="glass"] .toggle input:checked + .toggle-ui::after { transform: translateX(20px); }
+[data-style="glass"] .pill { border-radius: 99px; }
+
+/* Settings: a frosted sidebar with rounded rows, like iOS and One UI. */
+[data-style="glass"] .set-side { background: color-mix(in srgb, var(--glass) 70%, transparent); padding: 18px 12px; }
+[data-style="glass"] .set-side a { border-radius: 12px; padding: 8px 10px; }
+[data-style="glass"] .set-ico { border-radius: 8px; }
+
+/* App tiles: a softer hover and icons in squircles. */
+[data-style="glass"] .app { border-radius: 22px; }
+[data-style="glass"] .app-icon { border-radius: 26%; box-shadow: 0 12px 24px -14px rgba(0, 0, 0, .45), inset 0 0 0 1px rgba(255, 255, 255, .25); }
+[data-style="glass"] .app-grid.app-list { border-radius: var(--r-card); box-shadow: var(--glass-hi), var(--shade); backdrop-filter: var(--blur); -webkit-backdrop-filter: var(--blur); }
