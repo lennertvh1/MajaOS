@@ -28,7 +28,7 @@
     document.querySelectorAll('[data-t-label]').forEach((el) => { const k = el.dataset.key || el.getAttribute('aria-label'); el.dataset.key = k; el.setAttribute('aria-label', t(k)); el.title = t(k); });
     $('#screen').setAttribute('aria-label', t('VM screen'));
   }
-  try { const th = localStorage.getItem('tb-theme'); if (th === 'light' || th === 'dark') document.documentElement.dataset.theme = th; if (localStorage.getItem('tb-style') === 'glass') document.documentElement.dataset.style = 'glass'; } catch (e) { /* default */ }
+  try { const th = localStorage.getItem('tb-theme'); if (th === 'light' || th === 'dark') document.documentElement.dataset.theme = th; if (localStorage.getItem('tb-style') !== 'majaos') document.documentElement.dataset.style = 'glass'; } catch (e) { /* default */ }
 
   function toast(msg, bad) {
     const el = document.createElement('div'); el.className = 'toast' + (bad ? ' bad' : ''); el.textContent = msg;

@@ -87,15 +87,16 @@
   // Style per device, apart from light or dark: the MajaOS landscape, or Glass (frosted glass on soft colours).
   const STYLES = ['majaos', 'glass'];
   function setStyle(v) {
-    if (v === 'glass') document.documentElement.dataset.style = v; else delete document.documentElement.dataset.style;
-    try { localStorage.setItem('tb-style', STYLES.includes(v) ? v : 'majaos'); } catch (e) { /* private window */ }
+    if (v === 'majaos') delete document.documentElement.dataset.style; else document.documentElement.dataset.style = 'glass';
+    try { localStorage.setItem('tb-style', STYLES.includes(v) ? v : 'glass'); } catch (e) { /* private window */ }
     // An open page window (e.g. Settings, where the style is chosen) switches between page and window right away.
     for (const id of ['win', 'setWin', 'pop']) {
       const d = document.getElementById(id);
       if (d && d.open && d.classList.contains('paged') !== (v === 'glass')) { d.dataset.restyle = '1'; d.close(); d.showModal(); delete d.dataset.restyle; }
     }
   }
-  const styleNow = () => { try { const v = localStorage.getItem('tb-style'); return STYLES.includes(v) ? v : 'majaos'; } catch (e) { return 'majaos'; } };
+  // Glass is the default: only a device where someone chose MajaOS keeps the landscape.
+  const styleNow = () => { try { const v = localStorage.getItem('tb-style'); return STYLES.includes(v) ? v : 'glass'; } catch (e) { return 'glass'; } };
   setStyle(styleNow());
   // The theme cards (with a small preview) and the light/dark choice, used in Settings > General and the welcome wizard.
   function themeChoicesHtml(title = true) {
