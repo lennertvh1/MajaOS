@@ -38,7 +38,7 @@ And around it: two-step sign-in, HTTPS out of the box, network and Docker networ
 </tr>
 <tr>
 <td width="50%"><img src="docs/images/vms.png" alt="Virtual machines"><br><sub><b>Virtual machines</b>: live CPU and RAM, console, snapshots.</sub></td>
-<td width="50%"><img src="docs/images/home-light.png" alt="Light theme"><br><sub><b>Light theme</b>: morning mist. Dark is evening.</sub></td>
+<td width="50%"><img src="docs/images/home-light.png" alt="Light theme"><br><sub><b>Light theme</b>: the Glass style in light. Dark, light or automatic, per device.</sub></td>
 </tr>
 </table>
 
