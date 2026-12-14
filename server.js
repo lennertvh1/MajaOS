@@ -46,6 +46,7 @@ const docker = require('./lib/docker');
 const vms = require('./lib/vms');
 const vmmedia = require('./lib/vmmedia');
 const wininstall = require('./lib/wininstall');
+const jobs = require('./lib/jobs');
 const storage = require('./lib/storage');
 const appstore = require('./lib/appstore');
 const settings = require('./lib/settings');
@@ -487,6 +488,8 @@ async function handleApi(req, res, url) {
   }
   if ((m = p.match(/^\/api\/store\/jobs\/([0-9a-f]{12})$/)) && method === 'GET') return sendJson(res, 200, appstore.jobStatus(m[1]));
 
+  // Everything running in the background, for the Jobs list in the header (lib/jobs.js).
+  if (p === '/api/jobs' && method === 'GET') return sendJson(res, 200, jobs.list());
   if (p === '/api/vms' && method === 'GET') return sendJson(res, 200, (await vms.listVms()).map((v) => ({ ...v, install: wininstall.summary(v.id) })));
   // Windows, installed automatically (lib/wininstall.js).
   if (p === '/api/vm-install' && method === 'POST') {

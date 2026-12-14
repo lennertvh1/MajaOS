@@ -1933,6 +1933,54 @@
     return { vm: name, started: j.started, network: j.network, reports: true, language: j.language, user: j.user, step, written, done: j.done || null, steps, quiet: false,
       ...(off ? { paused: true, error: 'The VM was turned off before Windows was ready. Start it again: the installation goes on where it was.' } : {}) };
   }
+  // Like lib/jobs.js: everything running in the background, finished jobs for an hour.
+  const jobSeen = {};
+  const jobEnd = (key) => (jobSeen[key] = jobSeen[key] || Date.now());
+  const WIN_STEP_LABEL = { prepare: 'Preparing the VM and the answer file', boot: 'Starting from the Windows disc', copy: 'Copying Windows files',
+    setup: 'Installing devices and setting up your account', ready: 'Signing in for the first time and cleaning up' };
+  function demoJobs() {
+    const out = [], safe = (fn) => { try { fn(); } catch (e) { /* a source that fails is left out */ } };
+    safe(() => Object.keys(winJobs).forEach((n) => {
+      const j = winJob(n), state = j.done ? 'done' : j.paused ? 'paused' : 'running';
+      out.push({ id: 'win:' + n, type: 'win', title: state === 'done' ? 'Windows is installed' : 'Installing Windows', target: n,
+        detail: state === 'running' ? WIN_STEP_LABEL[j.step] : null, percent: j.done ? 100 : Math.round(WIN_STEPS.indexOf(j.step) / WIN_STEPS.length * 100),
+        state, started: j.started, ended: j.done || null, error: j.error || null, open: { type: 'win', name: n } });
+    }));
+    safe(() => Object.keys(storeJobs).forEach((id) => {
+      const raw = storeJobs[id], j = storeJob(id), state = !j.done ? 'running' : j.ok ? 'done' : 'failed';
+      out.push({ id: 'app:' + id, type: 'app', title: raw.kind === 'update' ? 'Updating an app' : 'Installing an app', target: raw.name,
+        detail: state === 'running' ? (j.phase === 'start' ? 'Starting' : 'Downloading') : null, percent: j.percent, state, started: raw.started,
+        ended: j.done ? jobEnd('app:' + id) : null, error: j.error || null, open: { type: 'app', job: id, kind: raw.kind || 'install', name: raw.name } });
+    }));
+    safe(() => Object.keys(vmJobs).forEach((id) => {
+      const j = vmJobOut(id), state = j.state === 'running' ? 'running' : j.state === 'done' ? 'done' : 'failed';
+      out.push({ id: 'media:' + id, type: 'media', title: j.phase === 'unpack' ? 'Unpacking a file' : 'Downloading a file', target: j.name, detail: null,
+        percent: j.percent, state, started: j.started, ended: state === 'running' ? null : jobEnd('media:' + id), error: j.error || null, open: { type: 'vms' } });
+    }));
+    safe(() => {
+      const p = demoProgress(); if (p.state === 'idle') return;
+      const run = p.steps.find((x) => x.state === 'running'), key = 'pool:' + p.name + ':' + p.started;
+      const titles = { destroy: 'Deleting a pool', rename: 'Renaming a pool' };
+      out.push({ id: key, type: 'pool', title: titles[p.kind] || 'Creating a pool', target: p.from ? p.from + ' → ' + p.name : p.name, detail: run ? run.label : null,
+        percent: p.percent, state: p.state, started: Date.parse(p.started) || null, ended: p.state === 'running' ? null : jobEnd(key), error: null, open: { type: 'storage' } });
+    });
+    safe(() => {
+      const p = debProgress(); if (!deb.job) return;
+      const state = p.running ? 'running' : 'done', titles = { check: 'Checking for Debian updates', upgrade: 'Updating Debian', nvidia: 'Installing the NVIDIA driver' };
+      out.push({ id: 'debian:' + deb.job.start, type: 'debian', title: titles[deb.job.action] || 'Updating Debian', target: null, detail: null, percent: p.percent != null ? p.percent : null,
+        state, started: deb.job.start, ended: state === 'running' ? null : jobEnd('debian:' + deb.job.start), error: null, open: { type: 'settings', page: 'update' } });
+    });
+    safe(() => {
+      if (!upd.job) return;
+      const p = updProgress(), state = p.state === 'running' ? 'running' : 'done';
+      out.push({ id: 'majaos:' + upd.job.start, type: 'majaos', title: 'Updating MajaOS', target: p.version, detail: state === 'running' ? p.message : null, percent: p.percent,
+        state, started: upd.job.start, ended: state === 'running' ? null : jobEnd('majaos:' + upd.job.start), error: null, open: { type: 'settings', page: 'update' } });
+    });
+    const now = Date.now(), rank = { running: 0, paused: 1, failed: 2, done: 3 };
+    const shown = out.filter((j) => j.state === 'running' || j.state === 'paused' || (j.ended && now - j.ended < 3600000));
+    shown.sort((a, b) => rank[a.state] - rank[b.state] || (b.ended || b.started || 0) - (a.ended || a.started || 0));
+    return { jobs: shown, running: shown.filter((j) => j.state === 'running').length };
+  }
   const vmImages = [{ name: 'haos_ova-16.2.qcow2', size: 1.1 * 1e9 }, { name: 'haos_ova-15.2.qcow2', size: 1.0 * 1e9, usedBy: 'Home Assistant OS' }];
   const vmTree = {
     '/tank': { dirs: ['backups', 'downloads', 'isos', 'media', 'vms'] }, '/fast': { dirs: ['appdata', 'vms'] },
@@ -3492,6 +3540,7 @@
     { const wm = path.match(/^\/api\/vm-install\/([^/]+)$/); if (wm) { const j = winJob(decodeURIComponent(wm[1])); if (!j) throw err('There is no installation for ' + decodeURIComponent(wm[1]) + '.', 404); return j; } }
     if (path === '/api/virt') return demoVirt;
     if (path === '/api/vm-options') return vmOptions();
+    if (path === '/api/jobs') return demoJobs();
     if (path === '/api/vm-media/jobs') return { jobs: Object.keys(vmJobs).map(vmJobOut) };
     if (/^\/api\/vm-media\/jobs\/[0-9a-f]{12}$/.test(path)) return vmJobOut(path.split('/').pop());
     if (path.startsWith('/api/folders')) {

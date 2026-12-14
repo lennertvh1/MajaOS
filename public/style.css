@@ -3096,3 +3096,33 @@ button.sx-card:hover { background: var(--glass-hover); }
 .win-devs h3 { font-size: 14px; margin: 12px 0 6px; }
 .win-devs .dev-list { max-height: 260px; overflow: auto; }
 .win-pools { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 10px; margin: 4px 0 6px; }
+
+/* ---- Jobs in the header: a spinning ring while something runs, the list in a menu under it */
+.jobs-btn { position: relative; }
+.jobs-btn svg { fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.jobs-btn .jobs-ok, .jobs-btn .jobs-bad { display: none; }
+.jobs-btn .jobs-spin { color: var(--accent); animation: jobs-spin 1s linear infinite; transform-origin: 50% 50%; }
+.jobs-btn .jobs-track { stroke: var(--track); }
+.jobs-btn.idle .jobs-spin { display: none; }
+.jobs-btn.idle.ok .jobs-ok { display: block; color: var(--ok); }
+.jobs-btn.idle.bad .jobs-bad { display: block; color: var(--bad); }
+.jobs-count { background: var(--accent); color: var(--accent-ink); }
+@keyframes jobs-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .jobs-btn .jobs-spin { animation-duration: 3s; } }
+.jobs-menu { width: min(380px, calc(100vw - 16px)); }
+.jobs-list { display: grid; gap: 2px; max-height: min(70vh, 520px); overflow: auto; }
+.job-item { display: grid; gap: 4px; width: 100%; padding: 9px 10px; border: 0; border-radius: 10px; background: transparent; text-align: left; font: inherit; color: inherit; cursor: pointer; }
+.job-item:hover, .job-item:focus-visible { background: var(--glass-hover); outline: none; }
+.job-item:focus-visible { box-shadow: inset 0 0 0 2px var(--accent); }
+.job-top { display: flex; align-items: baseline; gap: 8px; }
+.job-top b { font-weight: 600; font-size: 14px; flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.job-top .job-pct { font-size: 12.5px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.job-sub { font-size: 12.5px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.job-sub.bad { color: var(--bad); white-space: normal; }
+.job-item .bar { height: 5px; margin: 2px 0 0; }
+.job-item .bar.moving span { width: 35%; animation: job-move 1.4s ease-in-out infinite; }
+@keyframes job-move { from { transform: translateX(-100%); } to { transform: translateX(290%); } }
+.job-state { display: inline-block; width: 8px; height: 8px; border-radius: 50%; flex: none; background: var(--accent); }
+.job-state.done { background: var(--ok); } .job-state.failed { background: var(--bad); } .job-state.paused { background: var(--warn); }
+.job-state.running { animation: busy 1.2s ease-in-out infinite; }
+.jobs-list .empty { padding: 10px; margin: 0; color: var(--muted); font-size: 13.5px; }

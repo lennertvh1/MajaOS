@@ -196,6 +196,7 @@
       connectionBack();
       const data = await res.json().catch(() => ({}));
       if (!res.ok) { const e = new Error(tr(data.error) || t('Error {status}', { status: res.status })); e.status = res.status; e.data = data; throw e; }
+      if (method !== 'GET') jobsSoon();
       return data;
     },
     get(p) { return this.req('GET', p); },
@@ -262,9 +263,12 @@
   let api = realApi;
   // The demo throws the same (English) messages as the server: translate those too.
   function translatedApi(src) {
-    const wrap = (fn) => async (...args) => { try { return await fn(...args); } catch (e) { e.message = tr(e.message); throw e; } };
-    return { get: wrap(src.get), post: wrap(src.post), del: wrap(src.del), stream: wrap(src.stream), put: wrap(src.put), upload: wrap(src.upload), download: wrap(src.download) };
+    const wrap = (fn, change) => async (...args) => { try { const r = await fn(...args); if (change) jobsSoon(); return r; } catch (e) { e.message = tr(e.message); throw e; } };
+    return { get: wrap(src.get), post: wrap(src.post, true), del: wrap(src.del, true), stream: wrap(src.stream), put: wrap(src.put, true), upload: wrap(src.upload, true), download: wrap(src.download) };
   }
+  // After a change (a job may have started): look at the Jobs list again soon.
+  let jobsSoonTimer = null;
+  function jobsSoon() { clearTimeout(jobsSoonTimer); jobsSoonTimer = setTimeout(() => { if (jobsKnown) loadJobs(); }, 700); }
 
   /* ------------------------------------------------------------ state */
   // The ways to sort the apps (the select next to Grid/List, and the list view's head). Each compares two apps; ties go by name.
@@ -2597,19 +2601,22 @@
   }
   // The update's progress and log in a window, like when installing.
   function updateLogWindow(a) {
-    const label = prettyName(a.name), id = a.updateJob && a.updateJob.job;
-    if (!id) return;
-    openWindow(t('{name} · update', { name: label }), jobHtml(), (body) => {
+    if (a.updateJob && a.updateJob.job) appJobWindow(a.updateJob.job, a.name, 'update');
+  }
+  // The log of an app's install or update job (also opened from the Jobs list in the header).
+  function appJobWindow(id, name, kind) {
+    const label = prettyName(name), update = kind === 'update';
+    openWindow(t(update ? '{name} · update' : '{name} · install', { name: label }), jobHtml(), (body) => {
       $('#storeJob', body).hidden = false;
       const follow = async () => {
         let j;
         try { j = await api.get('/api/store/jobs/' + id); }
-        catch (e) { $('#jobState', body).textContent = t('This update is no longer known (the log is kept for an hour).'); return; }
+        catch (e) { $('#jobState', body).textContent = t(update ? 'This update is no longer known (the log is kept for an hour).' : 'This installation is no longer known (the log is kept for an hour).'); return; }
         if (!body.isConnected) return;
         drawJob(body, j);
         if (!j.done) { setTimeout(follow, 1000); return; }
-        $('#jobState', body).innerHTML = j.ok ? esc(t('Updated: {name}', { name: label }))
-          : `<span class="temp-bad">${esc(t('Updating {name} failed: {error}', { name: label, error: tr(j.error || '') }))}</span>`;
+        $('#jobState', body).innerHTML = j.ok ? esc(t(update ? 'Updated: {name}' : 'Installed: {name}', { name: label }))
+          : `<span class="temp-bad">${esc(t(update ? 'Updating {name} failed: {error}' : 'Installing {name} failed: {error}', { name: label, error: tr(j.error || '') }))}</span>`;
         if (!j.ok) $('.job-log', body).open = true;
         $('#jobBtns', body).innerHTML = `<button class="btn" type="button" data-close>${t('Close')}</button>`;
       };
@@ -12492,6 +12499,7 @@ sudo ./install.sh</pre></div>`}` : '') +
     reopenWindow(); // the window that was open before a refresh
     loadUpdate();
     watchMigration(); // a migration from Unraid that runs (or finished) while this page was closed
+    loadJobs(); // the Jobs ring in the header
     loadDebianNote();
     timers.forEach(clearInterval);
     timers = [
@@ -12501,6 +12509,105 @@ sudo ./install.sh</pre></div>`}` : '') +
       setInterval(() => { if (!document.hidden) { loadAi(true); loadShares(); loadBackups(); loadUpdate(); loadDebianNote(); } }, 30000),
     ];
   }
+
+  /* --- Jobs: what runs in the background (GET /api/jobs = lib/jobs.js). The header shows a spinning ring while
+     something runs; a click lists every job of the last hour. A job that finishes while the page is open gives a
+     message with Open (it stays until it is closed). */
+  let jobsTimer = null, jobsKnown = null; // id → state seen on this page (null until the first answer)
+  const jobsSince = Date.now();
+  async function loadJobs() {
+    clearTimeout(jobsTimer);
+    if (!S.config || S.config.setup || isUserRole()) return;
+    let r = null;
+    try { r = await api.get('/api/jobs'); } catch (e) { /* the server restarts: ask again later */ }
+    if (r) { jobsNotify(r.jobs || []); S.jobs = r.jobs || []; renderJobs(); renderNotes(); }
+    jobsTimer = setTimeout(loadJobs, document.hidden ? 15000 : r && r.running ? 3000 : 10000);
+  }
+  const jobName = (j) => tr(j.title) + (j.target ? ' · ' + j.target : '');
+  function jobsNotify(list) {
+    const first = !jobsKnown;
+    const known = jobsKnown || new Map();
+    for (const j of list) {
+      const prev = known.get(j.id);
+      known.set(j.id, j.state);
+      if (first || (j.state !== 'done' && j.state !== 'failed') || prev === j.state) continue;
+      // It ran while the page was open, or it started and ended between two looks.
+      if (prev !== 'running' && prev !== 'paused' && !(prev === undefined && j.ended && j.ended > jobsSince)) continue;
+      const open = { label: t('Open'), run: () => openJob(j) };
+      if (j.state === 'failed') toast(t('Failed: {job}', { job: jobName(j) }) + (j.error ? ' · ' + tr(j.error) : ''), true, { action: open });
+      else if (j.type === 'win') toast(t('{name} is ready: Windows is installed.', { name: j.target }), false, { action: open });
+      else toast(t('Done: {job}', { job: jobName(j) }), false, { action: open });
+    }
+    jobsKnown = known;
+  }
+  function jobItem(j) {
+    const live = j.state === 'running' || j.state === 'paused';
+    const pct = live && j.percent != null ? Math.max(0, Math.min(100, Math.round(j.percent))) : null;
+    const sub = j.state === 'failed' ? `<span class="job-sub bad">${esc(j.error ? tr(j.error) : t('Failed'))}</span>`
+      : j.state === 'paused' ? `<span class="job-sub">${esc(j.error ? tr(j.error) : t('Paused'))}</span>`
+      : j.state === 'done' ? `<span class="job-sub">${esc(t('Done'))} · ${esc(ago(j.ended))}</span>`
+      : j.detail ? `<span class="job-sub">${esc(tr(j.detail))}</span>` : '';
+    return `<button type="button" class="job-item" data-job="${esc(j.id)}">
+      <span class="job-top"><span class="job-state ${esc(j.state)}" aria-hidden="true"></span><b>${esc(jobName(j))}</b>${pct != null ? `<span class="job-pct">${pct}%</span>` : ''}</span>
+      ${sub}${live ? `<span class="bar${pct == null ? ' moving' : ''}"><span style="${pct != null ? `width:${pct}%` : ''}"></span></span>` : ''}</button>`;
+  }
+  function renderJobs() {
+    const list = S.jobs || [], btn = $('#jobsBtn');
+    if (!btn) return;
+    const running = list.filter((j) => j.state === 'running' || j.state === 'paused').length, failed = list.some((j) => j.state === 'failed');
+    btn.hidden = !list.length;
+    btn.classList.toggle('idle', !running);
+    btn.classList.toggle('bad', failed);
+    btn.classList.toggle('ok', !failed);
+    const count = $('#jobsCount');
+    count.hidden = running < 2; count.textContent = String(running);
+    const label = running ? t(running === 1 ? 'Jobs: 1 running' : 'Jobs: {n} running', { n: running }) : t('Jobs');
+    btn.setAttribute('aria-label', label); btn.title = label;
+    $('#jobsSub').textContent = running ? t(running === 1 ? '1 job running' : '{n} jobs running', { n: running }) : t('Nothing running now');
+    $('#jobsList').innerHTML = list.length ? list.map(jobItem).join('') : `<p class="empty">${esc(t('Nothing running now'))}</p>`;
+    if (!list.length) closeJobs(false);
+  }
+  function openJob(j) {
+    const o = j.open || {};
+    closeJobs(false);
+    if (o.type === 'win') return winProgressWindow(o.name);
+    if (o.type === 'app') return appJobWindow(o.job, o.name, o.kind);
+    if (o.type === 'vms') { location.hash = 'vms'; return; }
+    if (o.type === 'storage') return storageWindow();
+    if (o.type === 'backup') return backupWindow('jobs');
+    if (o.type === 'sysbackup') return backupWindow('system');
+    if (o.type === 'unraid') return openMigrationProgress();
+    if (o.type === 'settings') location.hash = '#settings/' + o.page;
+  }
+  function closeJobs(focus) {
+    const menu = $('#jobsMenu'), btn = $('#jobsBtn');
+    if (!menu || menu.hidden) return;
+    menu.hidden = true; btn.setAttribute('aria-expanded', 'false');
+    if (focus) btn.focus();
+  }
+  $('#jobsBtn').addEventListener('click', () => {
+    const menu = $('#jobsMenu'), btn = $('#jobsBtn');
+    if (!menu.hidden) { closeJobs(false); return; }
+    renderJobs();
+    menu.hidden = false; btn.setAttribute('aria-expanded', 'true');
+    const b = btn.getBoundingClientRect(), r = menu.getBoundingClientRect();
+    menu.style.left = Math.max(8, Math.min(b.right - r.width, innerWidth - r.width - 8)) + 'px';
+    menu.style.top = (b.bottom + 6) + 'px';
+    const first = $('.job-item', menu); if (first) first.focus();
+    loadJobs();
+  });
+  $('#jobsMenu').addEventListener('click', (e) => {
+    const b = e.target.closest('[data-job]'); if (!b) return;
+    const j = (S.jobs || []).find((x) => x.id === b.dataset.job); if (j) openJob(j);
+  });
+  $('#jobsMenu').addEventListener('keydown', (e) => {
+    const items = $$('.job-item', $('#jobsMenu')), i = items.indexOf(document.activeElement);
+    if ((e.key === 'ArrowDown' || e.key === 'ArrowUp') && items.length) { e.preventDefault(); items[(i + (e.key === 'ArrowDown' ? 1 : items.length - 1)) % items.length].focus(); }
+    else if (e.key === 'Escape') { e.preventDefault(); closeJobs(true); }
+    else if (e.key === 'Tab') closeJobs(false);
+  });
+  document.addEventListener('pointerdown', (e) => { const m = $('#jobsMenu'); if (m && !m.hidden && !m.contains(e.target) && !$('#jobsBtn').contains(e.target)) closeJobs(false); }, true);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden && jobsKnown) loadJobs(); });
 
   /* --- notifications: a bell in the top bar, a sidebar with what needs attention now */
   let noteSig = '', noteActions = new Map();
@@ -12550,6 +12657,11 @@ sudo ./install.sh</pre></div>`}` : '') +
     if (S.debian && S.debian.reboot && S.debian.reboot.required) {
       out.push({ id: 'reboot', level: 'warn', title: t('A restart is needed to finish the updates.'), detail: t('Debian (the system)'), go: () => { location.hash = '#settings/update'; } });
     }
+    (S.jobs || []).filter((j) => j.state === 'failed' || (j.state === 'done' && j.type === 'win')).forEach((j) => {
+      out.push({ id: 'job:' + j.id, level: j.state === 'failed' ? 'bad' : 'info',
+        title: j.state === 'failed' ? t('Failed: {job}', { job: jobName(j) }) : t('{name} is ready: Windows is installed.', { name: j.target }),
+        detail: [ago(j.ended), j.error ? tr(j.error) : ''].filter(Boolean).join(' · '), go: () => openJob(j) });
+    });
     const rank = { bad: 0, warn: 1, info: 2 };
     out.sort((a, b) => rank[a.level] - rank[b.level]);
     return out;

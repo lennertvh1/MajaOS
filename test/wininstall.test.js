@@ -94,3 +94,8 @@ test('an account without a password keeps signing in by itself', () => {
   assert.doesNotMatch(none, /LogonCount/);
   assert.match(w.buildUnattend({ ...base, password: 'x' }), /<LogonCount>1<\/LogonCount>/);
 });
+
+test('the bytes read from the Windows disc tell when Setup has started (no more Enter then)', () => {
+  assert.equal(w.parseRead('sdb rd_req 4096\nsdb rd_bytes 734003200\nsdb wr_bytes 0'), 734003200);
+  assert.equal(w.parseRead(''), null);
+});
