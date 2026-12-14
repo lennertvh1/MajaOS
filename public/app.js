@@ -1436,8 +1436,8 @@
     if (!box || !sxOn()) return;
     const o = S.overview || {};
     const pct = (v) => (v == null ? '–' : nf0.format(Math.round(v)) + '%');
-    const meter = (label, p, value) => `<span class="sx-meter"><span class="sx-k">${esc(label)}</span><span class="sx-v">${esc(value)}</span>
-      <span class="bar"><span class="${p == null ? '' : level(p)}" style="width:${p == null ? 0 : Math.min(100, p).toFixed(1)}%"></span></span></span>`;
+    const meter = (label, p, value, pill = null, lv = []) => `<span class="sx-meter"><span class="sx-k">${esc(label)}${pill ? ` <span class="pill ${pill[1] || ''}">${esc(pill[0])}</span>` : ''}</span><span class="sx-v">${esc(value)}</span>
+      <span class="bar"><span class="${p == null ? '' : level(p, ...lv)}" style="width:${p == null ? 0 : Math.min(100, p).toFixed(1)}%"></span></span></span>`;
     const card = (open, icon, label, value, sub, extra = '', pill = null) => `<button type="button" ${open} class="sx-card">
         <span class="sx-head"><svg viewBox="0 0 24 24" aria-hidden="true">${icon}</svg><span>${esc(label)}</span>${pill ? `<span class="pill ${pill[1] || ''}">${esc(pill[0])}</span>` : ''}</span>
         <span class="sx-value">${esc(value)}</span>${sub ? `<span class="sx-sub">${esc(sub)}</span>` : ''}${extra}</button>`;
@@ -1448,8 +1448,15 @@
     const s = o.storage;
     if (s && s.pools) {
       const used = s.total ? (s.used / s.total) * 100 : 0;
+      // Every pool on its own line: name, free of total and a bar (a pool that isn't healthy gets its state).
+      const pools = (s.list || []).filter((p) => p && p.total);
+      const poolRows = pools.map((p) => {
+        const pp = Math.min(100, (p.used / p.total) * 100);
+        const bad = p.health && !/^(ONLINE|HEALTHY|OK)$/i.test(p.health);
+        return meter(p.name, pp, t('{free} free of {total}', { free: bytes(Math.max(0, p.total - p.used)), total: bytes(p.total) }), bad ? poolHealth(p.health) : null, [80, 92]);
+      }).join('');
       cards.push(card('data-open="storage"', SX_ICONS.storage, t('Storage'), bytes(s.free) + ' ' + t('free'), t('{used} of {total} used', { used: bytes(s.used), total: bytes(s.total) }),
-        `<span class="bar"><span class="${level(used, 80, 92)}" style="width:${used.toFixed(1)}%"></span></span>`, poolHealth(s.health)));
+        poolRows || `<span class="bar"><span class="${level(used, 80, 92)}" style="width:${used.toFixed(1)}%"></span></span>`, poolHealth(s.health)));
     } else cards.push(card('data-open="storage"', SX_ICONS.storage, t('Storage'), '–', t('No pool yet')));
     cards.push(sxNetCard());
     box.innerHTML = cards.join('');

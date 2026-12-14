@@ -3011,27 +3011,28 @@ body.list-drag, body.list-drag * { cursor: grabbing !important; user-select: non
 [data-style="astryx"] .desk { grid-template-columns: minmax(0, 1fr); max-width: 1280px; align-content: start; }
 [data-style="astryx"] #widgets, [data-style="astryx"] #widgetTray { display: none !important; }
 [data-style="astryx"] .sx-dash {
-  display: grid; grid-column: 1 / -1; gap: 12px; margin-top: 8px;
+  display: grid; grid-column: 1 / -1; gap: 10px; margin-top: 4px;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr));
 }
 .sx-card {
-  display: grid; align-content: start; gap: 4px; min-width: 0; padding: 16px 18px; text-align: left; font: inherit; color: var(--text);
+  display: grid; align-content: start; gap: 2px; min-width: 0; padding: 12px 14px; text-align: left; font: inherit; color: var(--text);
   background: var(--glass); border: 1px solid var(--glass-line); border-radius: var(--sx-r-card, 12px); box-shadow: var(--shade);
 }
 button.sx-card { cursor: pointer; transition: background .12s ease; }
 button.sx-card:hover { background: var(--glass-hover); }
-.sx-head { display: flex; align-items: center; gap: 8px; min-width: 0; color: var(--muted); font-size: 0.86rem; font-weight: 600; }
+.sx-head { display: flex; align-items: center; gap: 8px; min-width: 0; color: var(--muted); font-size: 0.8rem; font-weight: 600; }
 .sx-head > span:first-of-type { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.sx-head svg { width: 1.1rem; height: 1.1rem; flex: none; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
-.sx-value { font-size: 1.7rem; font-weight: 700; letter-spacing: -.02em; line-height: 1.2; margin-top: 4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.sx-sub { font-size: 0.86rem; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sx-head svg { width: 1rem; height: 1rem; flex: none; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+.sx-value { font-size: 1.3rem; font-weight: 700; letter-spacing: -.02em; line-height: 1.2; margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sx-sub { font-size: 0.8rem; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .sx-card > .bar { margin: 8px 0 0; }
-.sx-meter { display: grid; grid-template-columns: auto 1fr; gap: 4px 8px; margin-top: 8px; font-size: 0.8rem; }
+.sx-meter { display: grid; grid-template-columns: auto 1fr; gap: 3px 8px; margin-top: 6px; font-size: 0.76rem; }
+.sx-meter .sx-k .pill { font-size: 0.7rem; padding: 0 6px; }
 .sx-meter .sx-k { font-weight: 600; }
 .sx-meter .sx-v { color: var(--muted); text-align: right; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .sx-meter .bar { grid-column: 1 / -1; margin: 0; }
 /* The network card: one line per network card with its speed and its traffic now. */
-.sx-ports { list-style: none; margin: 8px 0 0; padding: 0; display: grid; gap: 6px; font-size: 0.8rem; }
+.sx-ports { list-style: none; margin: 6px 0 0; padding: 0; display: grid; gap: 6px; font-size: 0.8rem; }
 .sx-port { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 2px 8px; }
 .sx-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--faint); }
 .sx-port.on .sx-dot { background: var(--link-up); }
