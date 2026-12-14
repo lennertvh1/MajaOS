@@ -2431,7 +2431,7 @@
   // Like startCreate/progress in lib/zpool.js: the pool is made right away (so errors come back at once), the steps
   // run on the clock: about a second per disk, two for the pool, one for the folders.
   // The system window (sys.details in lib/system.js): a Ryzen 7 5700X with 16 threads, memory split up, two cards.
-  const netTotals = { enp6s0: { rx: 812e9, tx: 1.94e12 }, br0: { rx: 640e9, tx: 1.81e12 } };
+  const netTotals = { enp5s0: { rx: 812e9, tx: 1.94e12 }, br0: { rx: 640e9, tx: 1.81e12 } };
   function systemDetails() {
     const o = (() => { const used = rnd(15.2, 16.6) * GB; return { used }; })();
     const cores = Array.from({ length: 16 }, (_, i) => { const p = Math.max(0, Math.min(100, rnd(1, i % 5 === 0 ? 38 : 14))); return { id: i, percent: Math.round(p * 10) / 10, mhz: Math.round(p > 20 ? rnd(4300, 4650) : rnd(2200, 3600)) }; });

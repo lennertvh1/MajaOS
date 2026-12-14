@@ -1356,24 +1356,84 @@
     ai: '<path d="M12 3l1.8 4.7L18.5 9.5l-4.7 1.8L12 16l-1.8-4.7L5.5 9.5l4.7-1.8z"/>',
     ups: '<rect x="2.5" y="7" width="17" height="10" rx="2"/><path d="M21.5 10.5v3M11 9l-2 3.5h4L11 16"/>',
   };
-  // Astryx: one row of plain cards above the apps instead of the widgets (System, Storage, Apps, VMs).
-  // Built from the same data as the widgets; only drawn while that style is on.
+  // Astryx: one row of plain cards above the apps instead of the widgets (System, Storage, Network), and the VMs in a
+  // row of their own under the apps. Built from the same data as the widgets; only drawn while that style is on.
   const SX_ICONS = {
     sys: '<rect x="7" y="7" width="10" height="10" rx="1.5"/><path d="M10 3v4M14 3v4M10 17v4M14 17v4M3 10h4M3 14h4M17 10h4M17 14h4"/>',
     storage: '<ellipse cx="12" cy="6" rx="8" ry="3"/><path d="M4 6v12c0 1.7 3.6 3 8 3s8-1.3 8-3V6"/>',
-    apps: '<rect x="4" y="4" width="6.5" height="6.5" rx="1.6"/><rect x="13.5" y="4" width="6.5" height="6.5" rx="1.6"/><rect x="4" y="13.5" width="6.5" height="6.5" rx="1.6"/><rect x="13.5" y="13.5" width="6.5" height="6.5" rx="1.6"/>',
-    vms: '<rect x="3" y="4" width="18" height="13" rx="2"/><path d="M8 21h8M12 17v4"/>',
+    net: '<rect x="4" y="13" width="16" height="7" rx="1.5"/><path d="M8 13V9h8v4M12 9V4M8 16.5h.01M12 16.5h.01M16 16.5h.01"/>',
+    vm: '<rect x="3" y="4" width="18" height="13" rx="2"/><path d="M8 21h8M12 17v4"/>',
   };
+  const sxOn = () => document.documentElement.dataset.style === 'astryx';
+  // The network card: the cards from /api/network (once a minute) and their traffic from /api/system/details.
+  let sxNetAt = 0, sxNetBusy = false;
+  async function loadSxNet() {
+    if (!sxOn() || mqPhone.matches || sxNetBusy || document.hidden) return;
+    sxNetBusy = true;
+    try {
+      if (!S.sxNet || Date.now() - sxNetAt > 60000) { S.sxNet = await api.get('/api/network'); sxNetAt = Date.now(); }
+      const d = await api.get('/api/system/details');
+      S.sxRates = Object.fromEntries((d.net || []).map((n) => [n.name, n]));
+    } catch (e) { /* the card keeps what it has */ }
+    finally { sxNetBusy = false; }
+    renderSimpleDash();
+  }
+  const linkSpeed = (mb) => (!mb || mb < 0 ? '' : mb >= 1000 ? nf.format(mb / 1000) + ' Gb/s' : nf0.format(mb) + ' Mb/s');
+  function sxNetCard() {
+    const n = S.sxNet;
+    const links = (n && n.links) || [];
+    const byName = Object.fromEntries(links.map((l) => [l.name, l]));
+    const physical = (n && n.physical && n.physical.length ? n.physical : links.filter((l) => l.kind === 'ethernet').map((l) => l.name)).map((x) => byName[x]).filter(Boolean);
+    // A card in a bridge or bond has its address and gateway on that bridge (also through a bond in a bridge).
+    const top = (l) => { let c = l; for (let i = 0; i < 3 && c && c.master && byName[c.master]; i++) c = byName[c.master]; return c || l; };
+    const home = physical.find((l) => top(l).gateway) || physical.find((l) => top(l).ipv4 && top(l).ipv4.length);
+    const addr = home ? ((top(home).ipv4 || [])[0] || {}).address || '' : '';
+    const up = physical.filter((l) => l.up).length;
+    const rate = (b) => (b == null ? '–' : bytes(b) + '/s');
+    const rows = physical.map((l) => {
+      const r = (S.sxRates || {})[l.name] || (S.sxRates || {})[top(l).name]; // else the bridge it is in
+      return `<li class="sx-port${l.up ? ' on' : ''}"><span class="sx-dot" aria-hidden="true"></span>
+        <span class="sx-port-name">${esc(l.name)}${l === home ? ` <span class="pill">${esc(t('Internet'))}</span>` : ''}</span>
+        <span class="sx-port-speed">${esc(l.up ? linkSpeed(l.speed) || t('Connected') : t('No cable'))}</span>
+        <span class="sx-port-rate">${l.up ? `<span title="${esc(t('Received'))}">↓ ${esc(rate(r && r.rx))}</span><span title="${esc(t('Sent'))}">↑ ${esc(rate(r && r.tx))}</span>` : ''}</span></li>`;
+    }).join('');
+    return `<button type="button" class="sx-card" data-sx-net>
+        <span class="sx-head"><svg viewBox="0 0 24 24" aria-hidden="true">${SX_ICONS.net}</svg><span>${esc(t('Network'))}</span>${physical.length ? `<span class="pill${up ? '' : ' bad'}">${esc(t('{n} of {total} connected', { n: up, total: physical.length }))}</span>` : ''}</span>
+        <span class="sx-value">${esc(addr.replace(/\/\d+$/, '') || '–')}</span>${n && n.hostname ? `<span class="sx-sub">${esc(n.hostname)}</span>` : ''}
+        ${rows ? `<ul class="sx-ports">${rows}</ul>` : ''}</button>`;
+  }
+  let sxVmSig = '';
+  function renderSxVms() {
+    const grid = $('#sxVmGrid'); if (!grid) return;
+    const vms = S.vms || [];
+    const on = vms.filter((v) => vmKind(v.state) === 'on').length;
+    $('#sxVmCount').textContent = vms.length ? t('{n} of {total} running', { n: on, total: vms.length }) : '';
+    const sig = vms.length ? vms.map((v) => [v.id, v.state, S.vmBusy[v.id] || ''].join('|')).join('\n') : 'empty:' + (S.vmError || '');
+    if (sig !== sxVmSig) {
+      sxVmSig = sig;
+      const dot = { on: 'on', paused: 'warn', stopping: 'warn', bad: 'bad' };
+      grid.innerHTML = vms.length ? vms.map((v) => `<button type="button" class="sx-vm" data-vm-menu="${esc(v.id)}" aria-haspopup="menu" aria-expanded="false" aria-label="${esc(v.name)}, ${esc(vmStateText(v.state))}">
+          <span class="sx-vm-ico"><svg viewBox="0 0 24 24" aria-hidden="true">${SX_ICONS.vm}</svg><span class="vm-dot ${dot[vmKind(v.state)] || ''}"></span></span>
+          <span class="sx-vm-name">${esc(v.name)}</span><span class="sx-vm-sub"></span></button>`).join('')
+        : `<p class="muted small">${S.vmError ? esc(t('VMs not available: {error}', { error: S.vmError })) : esc(t('No virtual machines yet'))}</p>`;
+    }
+    // CPU, RAM and the address only change the text, so a click is not lost.
+    vms.forEach((v) => {
+      const sub = $(`[data-vm-menu="${CSS.escape(v.id)}"] .sx-vm-sub`, grid); if (!sub) return;
+      const kind = vmKind(v.state), ip = v.ips && v.ips[0];
+      sub.textContent = kind === 'on' || kind === 'paused' ? ['CPU ' + vmCpuText(v), vmRamText(v), ip].filter(Boolean).join(' · ') : vmPendingText(v) || vmStateText(v.state);
+    });
+  }
   function renderSimpleDash() {
     const box = $('#sxDash');
-    if (!box || document.documentElement.dataset.style !== 'astryx') return;
+    if (!box || !sxOn()) return;
     const o = S.overview || {};
     const pct = (v) => (v == null ? '–' : nf0.format(Math.round(v)) + '%');
     const meter = (label, p, value) => `<span class="sx-meter"><span class="sx-k">${esc(label)}</span><span class="sx-v">${esc(value)}</span>
       <span class="bar"><span class="${p == null ? '' : level(p)}" style="width:${p == null ? 0 : Math.min(100, p).toFixed(1)}%"></span></span></span>`;
-    const card = (open, icon, label, value, sub, extra = '', pill = null) => `<${open ? `button type="button" ${open}` : 'div'} class="sx-card">
+    const card = (open, icon, label, value, sub, extra = '', pill = null) => `<button type="button" ${open} class="sx-card">
         <span class="sx-head"><svg viewBox="0 0 24 24" aria-hidden="true">${icon}</svg><span>${esc(label)}</span>${pill ? `<span class="pill ${pill[1] || ''}">${esc(pill[0])}</span>` : ''}</span>
-        <span class="sx-value">${esc(value)}</span>${sub ? `<span class="sx-sub">${esc(sub)}</span>` : ''}${extra}</${open ? 'button' : 'div'}>`;
+        <span class="sx-value">${esc(value)}</span>${sub ? `<span class="sx-sub">${esc(sub)}</span>` : ''}${extra}</button>`;
     const cards = [];
     const cpu = o.cpu && o.cpu.percent, mem = o.memory && o.memory.percent;
     cards.push(card('data-open="system"', SX_ICONS.sys, t('System'), pct(cpu), o.uptime != null ? t('Up for {time}', { time: duration(o.uptime) }) : '',
@@ -1384,13 +1444,11 @@
       cards.push(card('data-open="storage"', SX_ICONS.storage, t('Storage'), bytes(s.free) + ' ' + t('free'), t('{used} of {total} used', { used: bytes(s.used), total: bytes(s.total) }),
         `<span class="bar"><span class="${level(used, 80, 92)}" style="width:${used.toFixed(1)}%"></span></span>`, poolHealth(s.health)));
     } else cards.push(card('data-open="storage"', SX_ICONS.storage, t('Storage'), '–', t('No pool yet')));
-    const apps = S.apps || [], running = apps.filter(isRunning).length, upd = apps.filter((a) => a.update === true).length;
-    cards.push(card('', SX_ICONS.apps, t('Apps'), nf0.format(running), t('{n} of {total} running', { n: running, total: apps.length }), '',
-      upd ? [t(upd === 1 ? '{n} update' : '{n} updates', { n: upd }), 'warn'] : null));
-    const vms = S.vms || [], vmOn = vms.filter((v) => vmKind(v.state) === 'on').length;
-    cards.push(card('data-open="vms"', SX_ICONS.vms, t('Virtual machines'), nf0.format(vmOn), t('{n} of {total} running', { n: vmOn, total: vms.length })));
+    cards.push(sxNetCard());
     box.innerHTML = cards.join('');
+    renderSxVms();
   }
+  $('#sxDash').addEventListener('click', (e) => { if (e.target.closest('[data-sx-net]')) location.hash = 'settings/network'; });
   function renderMobileHome() {
     renderSimpleDash();
     const box = $('#mHome');
@@ -6051,7 +6109,7 @@
 
   // after: runs when the request worked, before the list is read again.
   async function vmRun(v, act, request, after) {
-    S.vmBusy[v.id] = act; renderVmPage(); renderVmWidget();
+    S.vmBusy[v.id] = act; renderVmPage(); renderVmWidget(); renderSxVms();
     try { const r = await request(); toast(t(VM_ACTS[act].done) + ': ' + v.name + (r && r.kept && r.kept.length ? '. ' + t('These files were kept: {list}', { list: r.kept.join(', ') }) : '')); if (after) after(); }
     catch (err) { toast(t('{action} {name} failed: {error}', { action: t(VM_ACTS[act].noun), name: v.name, error: err.message }), true); }
     delete S.vmBusy[v.id];
@@ -7895,7 +7953,7 @@
     });
     el.onchange = async (e) => {
       if (e.target.name === 'theme') { setTheme(e.target.value); return; }
-      if (e.target.name === 'uistyle') { setStyle(e.target.value); renderSimpleDash(); return; }
+      if (e.target.name === 'uistyle') { setStyle(e.target.value); renderSimpleDash(); loadSxNet(); return; }
       if (e.target.name === 'experience') {
         try {
           const r = await api.post('/api/settings', { experience: e.target.value });
@@ -11901,7 +11959,7 @@ sudo ./install.sh</pre></div>`}` : '') +
   }
 
   /* ------------------------------------------------------------ loading */
-  async function loadOverview() { S.overview = await api.get('/api/overview'); renderOverview(); renderSmartTests(); renderRepairPill(); renderMobileHome(); diskEventToasts(S.overview.diskEvents); smartTestToasts(S.overview.smartTests); }
+  async function loadOverview() { S.overview = await api.get('/api/overview'); loadSxNet(); renderOverview(); renderSmartTests(); renderRepairPill(); renderMobileHome(); diskEventToasts(S.overview.diskEvents); smartTestToasts(S.overview.smartTests); }
   // The UPS's power in watts; "≈" when it is estimated from the VA (UPSes like the Eaton Ellipse ECO report no watts); '' when unknown.
   const upsWatts = (u) => (u.power != null ? (u.powerEstimated ? '≈ ' : '') + nf0.format(u.power) + ' W' : '');
   // Time left on the UPS battery: "31 min", "1 h 5 min".
@@ -12754,7 +12812,7 @@ sudo ./install.sh</pre></div>`}` : '') +
             ${themeChoicesHtml(false)}`;
           el.onchange = async (e) => {
             if (e.target.name === 'theme') { setTheme(e.target.value); return; }
-            if (e.target.name === 'uistyle') { setStyle(e.target.value); renderSimpleDash(); return; }
+            if (e.target.name === 'uistyle') { setStyle(e.target.value); renderSimpleDash(); loadSxNet(); return; }
             if (e.target.name !== 'lang') return;
             const sel = e.target, prev = LANG;
             try { await onbSetLanguage(sel.value); }

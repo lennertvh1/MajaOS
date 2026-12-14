@@ -3030,6 +3030,35 @@ button.sx-card:hover { background: var(--glass-hover); }
 .sx-meter .sx-k { font-weight: 600; }
 .sx-meter .sx-v { color: var(--muted); text-align: right; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .sx-meter .bar { grid-column: 1 / -1; margin: 0; }
+/* The network card: one line per network card with its speed and its traffic now. */
+.sx-ports { list-style: none; margin: 8px 0 0; padding: 0; display: grid; gap: 6px; font-size: 0.8rem; }
+.sx-port { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 2px 8px; }
+.sx-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--faint); }
+.sx-port.on .sx-dot { background: var(--link-up); }
+.sx-port-name { font-weight: 600; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sx-port-name .pill { font-size: 0.7rem; padding: 0 6px; margin-left: 4px; }
+.sx-port-speed { color: var(--muted); white-space: nowrap; }
+.sx-port-rate { grid-column: 2 / -1; display: flex; gap: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.sx-port-rate:empty { display: none; }
+/* The VMs under the apps, as tiles like the apps. A click opens the VM's menu. */
+.sx-vms { display: none; }
+[data-style="astryx"] .sx-vms { display: block; grid-column: 1 / -1; margin-top: 8px; }
+.sx-vms-title { font-size: 1.35rem; font-weight: 700; letter-spacing: -.015em; margin-bottom: 14px; display: flex; align-items: baseline; gap: 10px; }
+.sx-vms-title button { border: 0; background: none; padding: 0; font: inherit; color: inherit; cursor: pointer; }
+.sx-vms-title button:hover { text-decoration: underline; text-underline-offset: 4px; }
+.sx-vms-title .count { font-size: 1rem; font-weight: 500; color: var(--muted); }
+.sx-vm-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 230px), 1fr)); gap: 12px; }
+.sx-vm {
+  display: grid; grid-template-columns: auto minmax(0, 1fr); grid-template-rows: auto auto; column-gap: 12px; align-items: center;
+  padding: 12px 14px; text-align: left; font: inherit; color: var(--text); cursor: pointer;
+  background: var(--glass); border: 1px solid var(--glass-line); border-radius: var(--sx-r-card, 12px); box-shadow: var(--shade);
+}
+.sx-vm:hover { background: var(--glass-hover); }
+.sx-vm-ico { grid-row: 1 / 3; position: relative; width: 2.6rem; height: 2.6rem; border-radius: var(--sx-r-el, 10px); background: var(--sx-muted, var(--track)); display: grid; place-items: center; }
+.sx-vm-ico svg { width: 1.3rem; height: 1.3rem; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+.sx-vm-ico .vm-dot { position: absolute; right: -3px; bottom: -3px; border: 2px solid var(--glass); }
+.sx-vm-name { font-weight: 600; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sx-vm-sub { font-size: 0.8rem; color: var(--muted); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-variant-numeric: tabular-nums; }
 /* A phone keeps its own tiles (#mHome), which already are a simple dashboard. */
-@media (max-width: 640px) { [data-style="astryx"] .sx-dash { display: none; } }
+@media (max-width: 640px) { [data-style="astryx"] :is(.sx-dash, .sx-vms) { display: none; } }
 [data-style="astryx"] .m-tile { border-radius: var(--sx-r-card); backdrop-filter: none; -webkit-backdrop-filter: none; }

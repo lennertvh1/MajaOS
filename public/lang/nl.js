@@ -1914,6 +1914,7 @@ window.TB_LANG.nl = {
   "A landscape at dusk": "Een landschap bij schemering",
   "Frosted glass on soft colours": "Matglas op zachte kleuren",
   "Flat and plain, with a simple dashboard": "Vlak en eenvoudig, met een simpel dashboard",
+  "{n} of {total} connected": "{n} van {total} verbonden",
   "Theme": "Thema",
   "Then Enter": "Daarna Enter",
   "Then nobody can access {list} anymore. First give someone else access, or remove that shared folder.": "Dan kan niemand nog aan {list}. Geef eerst iemand anders toegang, of verwijder die gedeelde map.",
