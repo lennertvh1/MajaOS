@@ -6203,13 +6203,16 @@
     const taken = (n) => (S.vms || []).some((v) => v.name.toLowerCase() === n.trim().toLowerCase());
     let free = 'Windows 11'; for (let i = 2; taken(free); i++) free = 'Windows 11 (' + i + ')';
     const st = { step: 0, source: (winIsos()[0] || opts.isos[0] || {}).name || '', name: free, user: '', password: '', repeat: '', edition: 'pro',
-      locale: winLocaleGuess(), network: opts.network, vcpus: Math.min(4, opts.maxVcpus), memoryGb: Math.min(8, Math.floor(opts.maxMemory / 1073741824 / 2) || 4), diskGb: 80 };
+      locale: winLocaleGuess(), network: opts.network, vcpus: Math.min(4, opts.maxVcpus), memoryGb: Math.min(8, Math.floor(opts.maxMemory / 1073741824 / 2) || 4), diskGb: 80,
+      pool: opts.vmPool || ((opts.pools || [])[0] || {}).name || '', devs: new Set() };
     let upload = null; // {name, percent, abort}
-    const OUT = () => [t('Windows disc'), t('Account'), t('Network'), t('Check')];
+    const OUT = () => [t('Windows disc'), t('Account'), t('Hardware'), t('Network'), t('Check')];
+    const LAST = 4;
+    const devName = (k) => { const d = [...opts.usb, ...opts.pci].find((x) => x.key === k); return d ? d.name : k.replace(/^(usb|pci):/, ''); };
     const body = $('#winBody');
     const keep = () => {
       const f = $('#winForm'); if (!f) return;
-      for (const k of ['source', 'name', 'user', 'password', 'repeat', 'locale', 'network']) if (f.elements[k]) st[k] = f.elements[k].value;
+      for (const k of ['source', 'name', 'user', 'password', 'repeat', 'locale', 'network', 'pool']) if (f.elements[k]) st[k] = f.elements[k].value;
       for (const k of ['vcpus', 'memoryGb', 'diskGb']) if (f.elements[k]) st[k] = Number(f.elements[k].value);
     };
     const pageHtml = () => {
@@ -6246,26 +6249,42 @@
       }
       if (st.step === 2) {
         const maxGb = Math.floor(opts.maxMemory / 1073741824);
+        const pools = opts.pools || [];
+        return `<h3 class="wz-q">${t('How big does the VM get?')}</h3>
+          <div class="fld-row">
+            <label class="fld"><span>${t('vCPUs')}</span><input class="field" name="vcpus" type="number" min="2" max="${opts.maxVcpus}" step="1" value="${st.vcpus}">
+              <small>${t('Your server has {n} threads.', { n: opts.maxVcpus })}</small></label>
+            <label class="fld"><span>${t('Memory (GB)')}</span><input class="field" name="memoryGb" type="number" min="4" max="${maxGb}" step="1" value="${st.memoryGb}">
+              <small>${t('Your server has {size}.', { size: bytes(opts.maxMemory) })}</small></label>
+          </div>
+          <div class="fld-row">
+            <label class="fld"><span>${t('Disk (GB)')} ${hint(t('Grows as needed, does not take everything at once.'))}</span>
+              <input class="field" name="diskGb" type="number" min="64" max="16384" step="1" value="${st.diskGb}"></label>
+            <label class="fld"><span>${t('Pool for the disk')}</span>${pools.length ? `<select class="field" name="pool">${pools.map((p) =>
+              `<option value="${esc(p.name)}"${p.name === st.pool ? ' selected' : ''}>${esc(p.name)} · ${esc(t('{size} free', { size: bytes(p.free) }))}${p.name === opts.vmPool ? ' · ' + esc(t('default')) : ''}</option>`).join('')}</select>`
+              : `<p class="muted small">${esc(opts.vmDir)}</p>`}
+              <small>${t('An SSD pool makes Windows much faster than hard disks.')}</small></label>
+          </div>
+          <p class="muted small">${t('Windows 11 needs at least 2 vCPUs, 4 GB memory and a disk of 64 GB.')}</p>
+          <details class="adv"${st.devs.size ? ' open' : ''}><summary>${t('Devices')} <span class="muted small">${st.devs.size ? esc(t('{n} chosen', { n: st.devs.size })) : esc(t('USB and PCI, optional'))}</span></summary>
+            <div class="win-devs">${devicePickerHtml(opts, st.devs)}</div></details>`;
+      }
+      if (st.step === 3) {
         return `<h3 class="wz-q">${t('Which network does the VM use?')}</h3>
           <label class="fld"><span>${t('Network')}</span><select class="field" name="network">${vmNetOptions(opts, st.network)}</select>
-            <small>${t(VM_NET_HELP)}</small></label>
-          <details class="adv"><summary>${t('Size')} <span class="muted small">${esc(t('{cpus} vCPUs · {mem} GB memory · {disk} GB disk', { cpus: st.vcpus, mem: st.memoryGb, disk: st.diskGb }))}</span></summary>
-            <div class="fld-row" style="margin-top:10px">
-              <label class="fld"><span>${t('vCPUs')}</span><input class="field" name="vcpus" type="number" min="2" max="${opts.maxVcpus}" step="1" value="${st.vcpus}"></label>
-              <label class="fld"><span>${t('Memory (GB)')}</span><input class="field" name="memoryGb" type="number" min="4" max="${maxGb}" step="1" value="${st.memoryGb}"></label>
-              <label class="fld"><span>${t('Disk (GB)')}</span><input class="field" name="diskGb" type="number" min="64" max="16384" step="1" value="${st.diskGb}"></label>
-            </div><p class="muted small">${t('Windows 11 needs at least 2 vCPUs, 4 GB memory and a disk of 64 GB.')}</p></details>`;
+            <small>${t(VM_NET_HELP)}</small></label>`;
       }
       const net = st.network.replace(':', ': ');
       const row = (k, v) => `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`;
       return `<h3 class="wz-q">${t('Ready to install')}</h3>
         <dl class="facts wz-review">${row(t('Windows disc'), st.source)}${row(t('Name of the VM'), st.name)}${row(t('User name'), st.user)}
           ${row(t('Edition'), st.edition === 'home' ? 'Windows Home' : 'Windows Pro')}${row(t('Keyboard and region'), (WIN_LOCALES.find(([v]) => v === st.locale) || [, st.locale])[1])}
-          ${row(t('Network'), net)}${row(t('Size'), t('{cpus} vCPUs · {mem} GB memory · {disk} GB disk', { cpus: st.vcpus, mem: st.memoryGb, disk: st.diskGb }))}</dl>
+          ${row(t('Network'), net)}${row(t('Size'), t('{cpus} vCPUs · {mem} GB memory · {disk} GB disk', { cpus: st.vcpus, mem: st.memoryGb, disk: st.diskGb }))}
+          ${st.pool ? row(t('Pool for the disk'), st.pool) : ''}${st.devs.size ? row(t('Devices'), [...st.devs].map(devName).join(', ')) : ''}</dl>
         <p class="muted small">${t('The VM installs Windows by itself and restarts a few times. That takes 15 to 40 minutes. You can close this window: the VM shows how far it is.')}</p>`;
     };
     const draw = () => {
-      const last = st.step === 3;
+      const last = st.step === LAST;
       body.innerHTML = `<form class="wz" id="winForm" novalidate>${wzSteps(OUT(), st.step)}<div class="wz-body">${pageHtml()}</div>
         <p class="form-error" role="alert"></p>
         <div class="btn-row">${st.step ? `<button class="btn" type="button" data-win-back>${t('Back')}</button>` : `<button class="btn" type="button" data-close>${t('Cancel')}</button>`}
@@ -6285,6 +6304,7 @@
     };
     draw();
     body.addEventListener('change', (e) => {
+      if (e.target.matches('[data-dev]')) { if (e.target.checked) st.devs.add(e.target.dataset.dev); else st.devs.delete(e.target.dataset.dev); return; }
       if (e.target.matches('[data-win-show]')) { $$('input[name="password"],input[name="repeat"]', body).forEach((i) => { i.type = e.target.checked ? 'text' : 'password'; }); return; }
       if (!e.target.matches('[data-win-file]')) return;
       const file = e.target.files[0]; e.target.value = ''; if (!file) return;
@@ -6311,12 +6331,12 @@
       keep();
       const err = $('.form-error', body);
       const why = problem(); if (why) { err.textContent = why; return; }
-      if (st.step < 3) { st.step++; draw(); return; }
+      if (st.step < LAST) { st.step++; draw(); return; }
       const btn = $('button[type="submit"]', body);
       btn.disabled = true; btn.textContent = t('Creating the VM…'); err.textContent = '';
       try {
         await api.post('/api/vm-install', { source: st.source, name: st.name.trim(), user: st.user.trim(), password: st.password, edition: st.edition,
-          locale: st.locale, network: st.network, vcpus: st.vcpus, memoryGb: st.memoryGb, diskGb: st.diskGb });
+          locale: st.locale, network: st.network, vcpus: st.vcpus, memoryGb: st.memoryGb, diskGb: st.diskGb, pool: st.pool || null, hostdevs: [...st.devs] });
         loadVms().catch(() => {});
         winProgressWindow(st.name.trim());
       } catch (ex) { err.textContent = ex.message; btn.disabled = false; btn.textContent = t('Install Windows'); }
@@ -6363,6 +6383,27 @@
 
 
   /* --- VM forms (create and edit) */
+  // USB and PCI devices to pass through (the edit window's Devices tab and the Windows wizard): a check per device,
+  // data-dev = its key (usb:vvvv:pppp, pci:0000:0a:00.0). `chosen` is a Set; chosen devices that are gone stay listed.
+  function devicePickerHtml(opts, chosen) {
+    const usb = [...opts.usb];
+    [...chosen].filter((k) => k.startsWith('usb:') && !usb.some((u) => u.key === k)).forEach((k) => usb.push({ key: k, name: k.slice(4), missing: true }));
+    const busy = (p) => p.driver && !/^vfio/.test(p.driver);
+    const pciMissing = [...chosen].filter((k) => k.startsWith('pci:') && !opts.pci.some((p) => p.key === k));
+    return `
+        <h3>${t('USB')}</h3>
+        <div class="dev-list">${usb.map((u) => `<label class="check dev"><input type="checkbox" data-dev="${esc(u.key)}"${chosen.has(u.key) ? ' checked' : ''}>
+            <span><b>${esc(u.name)}</b> <span class="muted small">${esc(u.vendor ? u.vendor + ':' + u.product : '')}${u.missing ? ' · ' + t('not plugged in') : ''}</span></span></label>`).join('')
+          || `<p class="muted">${t('No USB devices found. Plug one in and open this window again.')}</p>`}</div>
+        <p class="muted small">${t('For example a Zigbee or Z-Wave stick for Home Assistant. The VM gets the device to itself.')}</p>
+        <h3>${t('PCI')}</h3>
+        ${!opts.iommu ? `<p class="lead">${t('IOMMU is off. Turn on AMD-Vi (IOMMU) in the BIOS and restart the server to pass through PCI devices such as a GPU.')}</p>` : `
+        <div class="dev-list">${opts.pci.map((p) => `<label class="check dev"><input type="checkbox" data-dev="${esc(p.key)}"${chosen.has(p.key) ? ' checked' : ''}>
+            <span><b>${esc(p.name)}</b> <span class="muted small">${esc([t(p.kind), p.address, p.group != null ? t('group {n}', { n: p.group }) : null].filter(Boolean).join(' · '))}</span>
+            ${busy(p) ? `<span class="small temp-warn">${t('Now in use by the server (driver {driver}).', { driver: esc(p.driver) })}${p.kind === 'Display' ? ' ' + t('If you pass it through, the server cannot use it while the VM runs (e.g. Ollama).') : ''}</span>` : ''}
+            ${p.groupDevices.length ? `<span class="small muted">${t('Is in the same group as {list}. Pass them through together.', { list: esc(p.groupDevices.map((g) => g.name).join(', ')) })}</span>` : ''}</span></label>`).join('')}
+          ${pciMissing.map((k) => `<label class="check dev"><input type="checkbox" data-dev="${esc(k)}" checked><span><b>${esc(k.slice(4))}</b> ${hint(t('not found'))}</span></label>`).join('')}</div>`}`;
+  }
   function vmNameField(d, off = true) {
     return `<label class="fld"><span>${t('Name')} ${hint(t('Turn the VM off to change its name.'))}</span>
         <input class="field" name="name" required maxlength="63" autocomplete="off" value="${esc(d.name || '')}"${off ? '' : ' disabled'}>
@@ -6585,25 +6626,7 @@
     };
 
     /* Devices: USB and PCI */
-    const drawDevices = () => {
-      const usb = [...opts.usb];
-      [...st.hostdevs].filter((k) => k.startsWith('usb:') && !usb.some((u) => u.key === k)).forEach((k) => usb.push({ key: k, name: k.slice(4), missing: true }));
-      const busy = (p) => p.driver && !/^vfio/.test(p.driver);
-      const pciMissing = [...st.hostdevs].filter((k) => k.startsWith('pci:') && !opts.pci.some((p) => p.key === k));
-      pane('devices').innerHTML = `
-        <h3>${t('USB')}</h3>
-        <div class="dev-list">${usb.map((u) => `<label class="check dev"><input type="checkbox" data-dev="${esc(u.key)}"${st.hostdevs.has(u.key) ? ' checked' : ''}>
-            <span><b>${esc(u.name)}</b> <span class="muted small">${esc(u.vendor ? u.vendor + ':' + u.product : '')}${u.missing ? ' · ' + t('not plugged in') : ''}</span></span></label>`).join('')
-          || `<p class="muted">${t('No USB devices found. Plug one in and open this window again.')}</p>`}</div>
-        <p class="muted small">${t('For example a Zigbee or Z-Wave stick for Home Assistant. The VM gets the device to itself.')}</p>
-        <h3>${t('PCI')}</h3>
-        ${!opts.iommu ? `<p class="lead">${t('IOMMU is off. Turn on AMD-Vi (IOMMU) in the BIOS and restart the server to pass through PCI devices such as a GPU.')}</p>` : `
-        <div class="dev-list">${opts.pci.map((p) => `<label class="check dev"><input type="checkbox" data-dev="${esc(p.key)}"${st.hostdevs.has(p.key) ? ' checked' : ''}>
-            <span><b>${esc(p.name)}</b> <span class="muted small">${esc([t(p.kind), p.address, p.group != null ? t('group {n}', { n: p.group }) : null].filter(Boolean).join(' · '))}</span>
-            ${busy(p) ? `<span class="small temp-warn">${t('Now in use by the server (driver {driver}).', { driver: esc(p.driver) })}${p.kind === 'Display' ? ' ' + t('If you pass it through, the server cannot use it while the VM runs (e.g. Ollama).') : ''}</span>` : ''}
-            ${p.groupDevices.length ? `<span class="small muted">${t('Is in the same group as {list}. Pass them through together.', { list: esc(p.groupDevices.map((g) => g.name).join(', ')) })}</span>` : ''}</span></label>`).join('')}
-          ${pciMissing.map((k) => `<label class="check dev"><input type="checkbox" data-dev="${esc(k)}" checked><span><b>${esc(k.slice(4))}</b> ${hint(t('not found'))}</span></label>`).join('')}</div>`}`;
-    };
+    const drawDevices = () => { pane('devices').innerHTML = devicePickerHtml(opts, st.hostdevs); };
 
     drawCpu(); drawNet(); drawStorage(); drawDevices();
     /* Snapshots: carried out right away, not through Save */

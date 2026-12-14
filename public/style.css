@@ -3093,3 +3093,5 @@ button.sx-card:hover { background: var(--glass-hover); }
 .vm-install { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin: 6px 0; padding: 8px 10px; border-radius: 12px;
   background: var(--explain-bg); border: 1px solid var(--explain-line); font-size: 0.86rem; }
 .vm-install span { min-width: 0; }
+.win-devs h3 { font-size: 14px; margin: 12px 0 6px; }
+.win-devs .dev-list { max-height: 260px; overflow: auto; }

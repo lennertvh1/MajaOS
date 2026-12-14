@@ -2000,7 +2000,18 @@
     networks: vmNets.map((n) => ({ name: n.name, mode: n.mode, subnet: n.subnet, active: n.active })), bridges: [{ name: 'br0', address: '192.168.1.10/24' }],
     usb: copy(USB), pci: copy(PCI), iommu: true,
     cpus: Array.from({ length: 16 }, (_, id) => ({ id, core: id % 8, siblings: [id % 8, id % 8 + 8] })),
+    pools: [{ name: 'tank', mountpoint: '/tank', free: 2.1e12 }, { name: 'fast', mountpoint: '/fast', free: 2.9e11 }], vmPool: 'tank',
   });
+  // Like hostdevArgs() in lib/vms.js: the devices of a new VM must be there.
+  function demoHostdevs(list) {
+    const opts = vmOptions();
+    for (const k of Array.isArray(list) ? list : []) {
+      if (String(k).startsWith('usb:')) { if (!opts.usb.some((u) => u.key === k)) throw err('This USB device is not plugged in (anymore). Plug it in and open the window again.'); }
+      else if (String(k).startsWith('pci:')) { if (!opts.pci.some((p) => p.key === k)) throw err('This PCI device does not exist on the server.'); }
+      else throw err('Unknown device.');
+    }
+    return [...new Set((list || []).map(String))];
+  }
   // Save hardware, with the same checks as lib/vmhw.js validateHardware().
   function demoSaveHw(v, b) {
     const h = hwOf(v), opts = vmOptions();
@@ -3970,14 +3981,18 @@
       const [ntype, nsrc] = String(body.network || opts.network).split(':');
       if (!(ntype === 'network' ? opts.networks : ntype === 'bridge' ? opts.bridges : []).some((x) => x.name === nsrc)) throw err('Choose a network for the VM.');
       if (!(body.diskGb >= 4 && body.diskGb <= 16384)) throw err('The disk size (GB) must be between 4 and 16384.');
+      if (body.vcpus < 2 || body.memoryGb < 4 || body.diskGb < 64) throw err('Windows 11 needs at least 2 vCPUs, 4 GB memory and a disk of 64 GB.');
+      const pool = body.pool || opts.vmPool;
+      if (!opts.pools.some((p) => p.name === pool)) throw err('Choose a pool for the disk.');
+      const devs = demoHostdevs(body.hostdevs);
       await wait(1800);
       vms.push({ name, state: 'RUNNING', vcpus: body.vcpus, memory: Math.round(body.memoryGb * 1024) * 1048576, diskGb: body.diskGb,
         autostart: false, delay: 0, description: '', webui: '', base: [40, 90], ram: [0.3, 0.5] });
       vmHw[name] = { nics: [nic(ntype, nsrc, 'e1000e', '52:54:00:' + [0, 0, 0].map(() => Math.floor(rnd(16, 255)).toString(16)).join(':'))],
-        extra: [], cdrom: iso.startsWith('/') ? iso : sp.isos + '/' + iso, boot: 'cdrom', hostdevs: [], cpuPins: [], firmware: 'uefi', secureBoot: true, tpm: true };
+        extra: [], cdrom: iso.startsWith('/') ? iso : sp.isos + '/' + iso, boot: 'cdrom', hostdevs: devs, cpuPins: [], firmware: 'uefi', secureBoot: true, tpm: true };
       const language = /dutch|nl-nl/i.test(iso) ? 'nl-NL' : 'en-US';
       winJobs[name] = { started: Date.now(), network: ntype + ':' + nsrc, language, user };
-      return { name, disk: '/tank/vms/' + slug(name) + '/' + slug(name) + '.qcow2', language, reports: true };
+      return { name, disk: (pool === opts.vmPool ? sp.vms : '/' + pool + '/vms') + '/' + slug(name) + '/' + slug(name) + '.qcow2', language, reports: true };
     }
     if (path === '/api/vms') {
       const name = String(body.name || '').trim();

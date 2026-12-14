@@ -75,3 +75,14 @@ test('virsh domblklist and domblkstat are read', () => {
   assert.strictEqual(w.parseWritten('sda rd_req 10\nsda wr_bytes 1073741824\nsda wr_req 5\n'), 1073741824);
   assert.strictEqual(w.parseWritten(''), null);
 });
+
+test('USB and PCI devices of a new VM become virt-install --hostdev arguments', () => {
+  const { hostdevArgs } = require('../lib/vms');
+  const opts = { iommu: true, usb: [{ key: 'usb:10c4:ea60' }], pci: [{ key: 'pci:0000:0a:00.0' }] };
+  assert.deepStrictEqual(hostdevArgs(['usb:10c4:ea60', 'pci:0000:0a:00.0', 'usb:10c4:ea60'], opts),
+    ['--hostdev', '0x10c4:0xea60', '--hostdev', 'pci_0000_0a_00_0']);
+  assert.deepStrictEqual(hostdevArgs(undefined, opts), []);
+  assert.throws(() => hostdevArgs(['usb:1234:5678'], opts), /not plugged in/);
+  assert.throws(() => hostdevArgs(['pci:0000:0a:00.0'], { ...opts, iommu: false }), /IOMMU/);
+  assert.throws(() => hostdevArgs(['disk:sda'], opts), /Unknown device/);
+});
