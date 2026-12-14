@@ -678,6 +678,8 @@ details.adv[open] summary { margin-bottom: 4px; }
 .expert-compose #cfForm { margin-bottom: 14px; }
 .notice { padding: 14px 16px; border-radius: 14px; border: 1px solid var(--glass-line); background: var(--glass); display: grid; gap: 8px; margin: 14px 0; font-size: 14px; }
 .notice.warn { border-color: var(--warn); }
+.notice.ok { border-color: var(--ok); }
+.notice.bad { border-color: var(--bad); }
 .about-kv { grid-template-columns: minmax(130px, max-content) 1fr; }
 .nav-btn[data-nav] { text-decoration: none; color: inherit; }
 
@@ -3072,3 +3074,22 @@ button.sx-card:hover { background: var(--glass-hover); }
   :root:not([data-theme="light"]) .theme-btn .th-sun { display: block; }
   :root:not([data-theme="light"]) .theme-btn .th-moon { display: none; }
 }
+
+/* ---- Windows, installed automatically: the steps of the installation and the line on the VM card */
+.win-steps { display: grid; gap: 14px; }
+.win-step-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
+.win-step-list li { display: grid; grid-template-columns: 28px minmax(0, 1fr); gap: 10px; align-items: start; padding: 8px 10px; border-radius: 12px; color: var(--muted); }
+.win-step-list li.running { background: var(--glass); color: var(--text); border: 1px solid var(--glass-line); }
+.win-step-list li.done { color: var(--text); }
+.win-step-text { display: grid; gap: 2px; min-width: 0; }
+.win-step-text b { font-weight: 600; }
+.win-step-list li:not(.running):not(.done) .win-step-text b { font-weight: 500; }
+.win-dot { width: 24px; height: 24px; border-radius: 50%; border: 1.5px solid var(--glass-line); display: grid; place-items: center; font-size: 13px; font-weight: 700; }
+.win-step-list li.done .win-dot { background: var(--ok); border-color: var(--ok); color: var(--accent-ink); }
+.win-step-list li.failed .win-dot { background: var(--bad); border-color: var(--bad); color: #fff; }
+.win-step-list li.running .win-dot { border-color: var(--track); border-top-color: var(--accent); animation: win-spin 1s linear infinite; }
+@keyframes win-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .win-step-list li.running .win-dot { animation: none; border-color: var(--accent); } }
+.vm-install { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin: 6px 0; padding: 8px 10px; border-radius: 12px;
+  background: var(--explain-bg); border: 1px solid var(--explain-line); font-size: 0.86rem; }
+.vm-install span { min-width: 0; }

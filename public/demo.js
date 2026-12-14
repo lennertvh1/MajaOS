@@ -1895,6 +1895,7 @@
       autostart: v.autostart, delay: v.delay, startsAt: v.startsAt || null, description: v.description,
       ips: isOn(v) ? (DEMO_IPS[v.name] || (DEMO_IPS[v.name] = ['192.168.1.' + (60 + Object.keys(DEMO_IPS).length)])) : [],
       webui: v.webui || '', webuiUrl: null,
+      install: winJobs[v.name] ? (() => { const j = winJob(v.name); return { step: j.step, done: !!j.done, failed: false, paused: !!j.paused }; })() : null,
     };
     if (isOn(v) && o.webui) o.webuiUrl = /\[IP\]/i.test(o.webui) ? (o.ips[0] ? o.webui.replace(/\[IP\]/gi, o.ips[0]) : null) : o.webui;
     return o;
@@ -1913,6 +1914,25 @@
   // Files for VMs, like lib/vmmedia.js: the ISO folder (uploads and downloads land there), and a few more on the pools.
   const vmIsos = [{ name: 'debian-13.1.0-amd64-netinst.iso', size: 754 * 1e6 }, { name: 'ubuntu-24.04.3-live-server-amd64.iso', size: 3.1 * 1e9 },
     { name: 'Win11_25H2_Dutch_x64.iso', size: 7.3 * 1e9 }];
+  // Windows, installed automatically (like lib/wininstall.js): the steps follow the clock, much faster than for real.
+  const winJobs = {};
+  const WIN_STEPS = ['prepare', 'boot', 'copy', 'setup', 'ready'];
+  const WIN_TIMES = { boot: 8000, copy: 70000, setup: 120000, ready: 126000 }; // when each step is done, from the start
+  function winJob(name) {
+    const j = winJobs[name]; if (!j) return null;
+    const ms = Date.now() - j.started;
+    const v = vms.find((x) => x.name === name);
+    const steps = WIN_STEPS.map((id) => {
+      const end = id === 'prepare' ? 0 : WIN_TIMES[id], prev = id === 'prepare' ? -1 : (WIN_TIMES[WIN_STEPS[WIN_STEPS.indexOf(id) - 1]] || 0);
+      return { id, state: ms >= end ? 'done' : ms >= prev ? 'running' : 'waiting', at: ms >= prev ? j.started + Math.max(0, prev) : null };
+    });
+    const step = (steps.find((x) => x.state === 'running') || steps[steps.length - 1]).id;
+    const written = Math.round(Math.min(1, Math.max(0, (ms - WIN_TIMES.boot) / (WIN_TIMES.copy - WIN_TIMES.boot))) * 9.2e9 + (ms > WIN_TIMES.copy ? Math.min(3e9, (ms - WIN_TIMES.copy) * 4e4) : 0));
+    if (ms >= WIN_TIMES.ready && !j.done) { j.done = j.started + WIN_TIMES.ready; const h = vmHw[name]; if (h) h.cdrom = null; }
+    const off = !j.done && v && v.state === 'SHUTOFF';
+    return { vm: name, started: j.started, network: j.network, reports: true, language: j.language, user: j.user, step, written, done: j.done || null, steps, quiet: false,
+      ...(off ? { paused: true, error: 'The VM was turned off before Windows was ready. Start it again: the installation goes on where it was.' } : {}) };
+  }
   const vmImages = [{ name: 'haos_ova-16.2.qcow2', size: 1.1 * 1e9 }, { name: 'haos_ova-15.2.qcow2', size: 1.0 * 1e9, usedBy: 'Home Assistant OS' }];
   const vmTree = {
     '/tank': { dirs: ['backups', 'downloads', 'isos', 'media', 'vms'] }, '/fast': { dirs: ['appdata', 'vms'] },
@@ -3458,6 +3478,7 @@
     let m = path.match(/^\/api\/apps\/([^/]+)\/logs/);
     if (m) { const a = apps.find((x) => x.id === decodeURIComponent(m[1])); return a ? logLines(a.name) : []; }
     if (path === '/api/vms') return vms.map(vmOut).sort((a, b) => a.name.localeCompare(b.name));
+    { const wm = path.match(/^\/api\/vm-install\/([^/]+)$/); if (wm) { const j = winJob(decodeURIComponent(wm[1])); if (!j) throw err('There is no installation for ' + decodeURIComponent(wm[1]) + '.', 404); return j; } }
     if (path === '/api/virt') return demoVirt;
     if (path === '/api/vm-options') return vmOptions();
     if (path === '/api/vm-media/jobs') return { jobs: Object.keys(vmJobs).map(vmJobOut) };
@@ -3929,6 +3950,35 @@
         fail: ok ? null : 'This link doesn\'t point to a disk file or ISO (.iso, .qcow2, .img, .raw, .vmdk, .vhdx or .vdi, also packed as .xz, .gz or .zip).' });
       return vmJobOut(id);
     }
+    if (path === '/api/vm-install') {
+      const name = String(body.name || '').trim();
+      checkFields({ ...body, name });
+      const user = String(body.user || '').trim(), password = String(body.password == null ? '' : body.password);
+      if (!user) throw err('Fill in a user name for Windows.');
+      if (user.length > 20) throw err('A Windows user name has at most 20 characters.');
+      if (/["/\\[\]:;|=,+*?<>@%]/.test(user) || /\.$/.test(user)) throw err('A Windows user name can\'t contain " / \\ [ ] : ; | = , + * ? < > @ % or end with a dot.');
+      if (['administrator', 'guest', 'defaultaccount', 'wdagutilityaccount', 'system', 'none'].includes(user.toLowerCase())) throw err('Windows already uses the name ' + user + '. Choose another user name.');
+      if (!password) throw err('Choose a password for the Windows account.');
+      if (!['pro', 'home'].includes(body.edition || 'pro')) throw err('Choose Windows Pro or Home.');
+      if (!['nl-BE', 'fr-BE', 'nl-NL', 'fr-FR', 'de-DE', 'en-GB', 'en-US', 'es-ES'].includes(body.locale || 'en-US')) throw err('Choose a keyboard and region from the list.');
+      if (vms.some((v) => v.name === name)) throw err('A VM named ' + name + ' already exists.', 409);
+      const opts = vmOptions();
+      const iso = String(body.source || '');
+      if (!iso.startsWith('/') && !opts.isos.some((f) => f.name === iso)) throw err('Choose the Windows ISO.');
+      if (!/win/i.test(iso)) throw err('This ISO is not a Windows installation disc (it has no sources/install.wim or install.esd).');
+      if (/server/i.test(iso)) throw err('This is a Windows Server ISO. The automatic installation is for Windows 10 and 11.');
+      const [ntype, nsrc] = String(body.network || opts.network).split(':');
+      if (!(ntype === 'network' ? opts.networks : ntype === 'bridge' ? opts.bridges : []).some((x) => x.name === nsrc)) throw err('Choose a network for the VM.');
+      if (!(body.diskGb >= 4 && body.diskGb <= 16384)) throw err('The disk size (GB) must be between 4 and 16384.');
+      await wait(1800);
+      vms.push({ name, state: 'RUNNING', vcpus: body.vcpus, memory: Math.round(body.memoryGb * 1024) * 1048576, diskGb: body.diskGb,
+        autostart: false, delay: 0, description: '', webui: '', base: [40, 90], ram: [0.3, 0.5] });
+      vmHw[name] = { nics: [nic(ntype, nsrc, 'e1000e', '52:54:00:' + [0, 0, 0].map(() => Math.floor(rnd(16, 255)).toString(16)).join(':'))],
+        extra: [], cdrom: iso.startsWith('/') ? iso : sp.isos + '/' + iso, boot: 'cdrom', hostdevs: [], cpuPins: [], firmware: 'uefi', secureBoot: true, tpm: true };
+      const language = /dutch|nl-nl/i.test(iso) ? 'nl-NL' : 'en-US';
+      winJobs[name] = { started: Date.now(), network: ntype + ':' + nsrc, language, user };
+      return { name, disk: '/tank/vms/' + slug(name) + '/' + slug(name) + '.qcow2', language, reports: true };
+    }
     if (path === '/api/vms') {
       const name = String(body.name || '').trim();
       checkFields({ ...body, name });
@@ -4008,6 +4058,7 @@
 
   async function del(path) {
     userGate('DELETE', path);
+    { const wm = path.match(/^\/api\/vm-install\/([^/]+)$/); if (wm) { const n = decodeURIComponent(wm[1]); if (!winJobs[n]) throw err('There is no installation for ' + n + '.', 404); delete winJobs[n]; return { name: n, removed: true }; } }
     if (/^\/api\/vm-media\/jobs\/[0-9a-f]{12}$/.test(path)) {
       const j = vmJobs[path.split('/').pop()]; if (!j) throw err('This download or unpacking is no longer known. Open the form again.', 404);
       if (j.state === 'running') { j.state = 'stopped'; j.finished = Date.now(); }

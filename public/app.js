@@ -1428,7 +1428,8 @@
     vms.forEach((v) => {
       const sub = $(`[data-vm-menu="${CSS.escape(v.id)}"] .sx-vm-sub`, grid); if (!sub) return;
       const kind = vmKind(v.state), ip = v.ips && v.ips[0];
-      sub.textContent = kind === 'on' || kind === 'paused' ? ['CPU ' + vmCpuText(v), vmRamText(v), ip].filter(Boolean).join(' · ') : vmPendingText(v) || vmStateText(v.state);
+      sub.textContent = v.install && !v.install.done ? t('Installing Windows…')
+        : kind === 'on' || kind === 'paused' ? ['CPU ' + vmCpuText(v), vmRamText(v), ip].filter(Boolean).join(' · ') : vmPendingText(v) || vmStateText(v.state);
     });
   }
   function renderSimpleDash() {
@@ -6053,6 +6054,8 @@
         <span class="pill ${VM_PILL[kind]}">${esc(vmStateText(v.state))}</span>
       </header>
       ${v.description ? `<p class="vm-desc">${esc(tr(v.description))}</p>` : ''}
+      ${v.install && !v.install.done ? `<p class="vm-install"><span>${esc(t('Installing Windows: {step}', { step: t(WIN_STEP[v.install.step] || 'Copying Windows files') }))}</span>
+        <button class="btn sm" type="button" data-win-progress="${esc(v.id)}">${t('Progress')}</button></p>` : ''}
       ${live ? `<div class="vm-meters">${meterHtml('CPU', vmCpuPct(v), vmCpuText(v))}${meterHtml('RAM', vmRamPct(v), vmRamText(v))}</div>` : ''}
       <p class="vm-specs">${esc(vmSpecs(v))}</p>
       ${live ? `<div class="vm-addr"><p class="vm-ip">${vmIpHtml(v)}</p>${web}</div>` : ''}
@@ -6115,7 +6118,7 @@
     const shown = all.filter((v) => vmMatches(v, S.vmFilter) && (!q || v.name.toLowerCase().includes(q)));
     if (!shown.length) return show(`<p class="empty">${t("No VMs match.")}</p>`);
 
-    const sig = shown.map((v) => [v.id, v.state, S.vmBusy[v.id] || '', v.autostart, v.delay, !!v.startsAt, v.vcpus, v.memory, v.description, (v.ips || []).join(','), v.webuiUrl || ''].join('|')).join('\n');
+    const sig = shown.map((v) => [v.id, v.state, S.vmBusy[v.id] || '', v.autostart, v.delay, !!v.startsAt, v.vcpus, v.memory, v.description, (v.ips || []).join(','), v.webuiUrl || '', v.install ? [v.install.step, v.install.done, v.install.paused].join('/') : ''].join('|')).join('\n');
     if (sig === vmSig) { shown.forEach(patchVmCard); return; }
     vmSig = sig;
     list.innerHTML = shown.map(vmCardHtml).join('');
@@ -6179,6 +6182,185 @@
     renderVmPage();
   });
   $('#vmNew').addEventListener('click', () => vmCreateWindow());
+  $('#vmWinNew').addEventListener('click', () => winInstallWindow());
+
+  /* ---- Windows, installed automatically (lib/wininstall.js): a small wizard, then the steps the VM goes through */
+  const WIN_LOCALES = [['nl-BE', 'Nederlands (België)'], ['fr-BE', 'Français (Belgique)'], ['nl-NL', 'Nederlands (Nederland)'], ['fr-FR', 'Français (France)'],
+    ['de-DE', 'Deutsch (Deutschland)'], ['en-GB', 'English (United Kingdom)'], ['en-US', 'English (United States)'], ['es-ES', 'Español (España)']];
+  const WIN_STEP = { prepare: 'Preparing the VM and the answer file', boot: 'Starting from the Windows disc', copy: 'Copying Windows files',
+    setup: 'Installing devices and setting up your account', ready: 'Signing in for the first time and cleaning up' };
+  const winLocaleGuess = () => {
+    const langs = (navigator.languages || [navigator.language || 'en-US']).map(String);
+    for (const l of langs) { const hit = WIN_LOCALES.find(([v]) => v.toLowerCase() === l.toLowerCase()); if (hit) return hit[0]; }
+    for (const l of langs) { const hit = WIN_LOCALES.find(([v]) => v.slice(0, 2) === l.slice(0, 2).toLowerCase()); if (hit) return hit[0]; }
+    return 'en-US';
+  };
+  async function winInstallWindow() {
+    openWindow(t('Install Windows'), `<p class="lead">${t('Loading…')}</p>`);
+    let opts;
+    try { opts = await vmOptions(); } catch (e) { $('#winBody').innerHTML = `<p class="lead">${esc(e.message)}</p>`; return; }
+    const winIsos = () => opts.isos.filter((f) => /win/i.test(f.name));
+    const taken = (n) => (S.vms || []).some((v) => v.name.toLowerCase() === n.trim().toLowerCase());
+    let free = 'Windows 11'; for (let i = 2; taken(free); i++) free = 'Windows 11 (' + i + ')';
+    const st = { step: 0, source: (winIsos()[0] || opts.isos[0] || {}).name || '', name: free, user: '', password: '', repeat: '', edition: 'pro',
+      locale: winLocaleGuess(), network: opts.network, vcpus: Math.min(4, opts.maxVcpus), memoryGb: Math.min(8, Math.floor(opts.maxMemory / 1073741824 / 2) || 4), diskGb: 80 };
+    let upload = null; // {name, percent, abort}
+    const OUT = () => [t('Windows disc'), t('Account'), t('Network'), t('Check')];
+    const body = $('#winBody');
+    const keep = () => {
+      const f = $('#winForm'); if (!f) return;
+      for (const k of ['source', 'name', 'user', 'password', 'repeat', 'locale', 'network']) if (f.elements[k]) st[k] = f.elements[k].value;
+      for (const k of ['vcpus', 'memoryGb', 'diskGb']) if (f.elements[k]) st[k] = Number(f.elements[k].value);
+    };
+    const pageHtml = () => {
+      if (st.step === 0) {
+        const list = opts.isos;
+        return `<h3 class="wz-q">${t('Which Windows disc do you want to use?')}</h3>
+          <p class="muted small">${t('Download the ISO of Windows 11 from Microsoft and upload it here. MajaOS answers every question of the installation for you.')}
+            <a href="https://www.microsoft.com/software-download/windows11" target="_blank" rel="noopener">microsoft.com/software-download/windows11</a></p>
+          ${list.length ? `<label class="fld"><span>${t('Installation ISO')}</span><select class="field" name="source">${list.map((f) =>
+            `<option value="${esc(f.name)}"${f.name === st.source ? ' selected' : ''}>${esc(f.name)} (${bytes(f.size)})</option>`).join('')}</select></label>`
+            : `<p class="muted small">${t('There are no ISO files in {dir} yet.', { dir: esc(opts.isoDir) })}</p>`}
+          <div class="btn-row"><button class="btn sm" type="button" data-win-upload${upload || opts.isoDirMissing ? ' disabled' : ''}>${t('Upload…')}</button>
+            <input type="file" data-win-file hidden accept=".iso"></div>
+          ${upload ? `<div class="deb-job" role="status"><p class="small"><b>${esc(t('Uploading {name}…', { name: upload.name }))}</b> <span class="muted">${upload.percent}%</span></p>
+            <div class="bar"><span style="width:${upload.percent}%"></span></div><button class="btn sm" type="button" data-win-stop>${t('Stop')}</button></div>` : ''}`;
+      }
+      if (st.step === 1) {
+        return `<h3 class="wz-q">${t('Who signs in to Windows?')}</h3>
+          <label class="fld"><span>${t('Name of the VM')}</span><input class="field" name="name" maxlength="63" required autocomplete="off" value="${esc(st.name)}"></label>
+          <div class="fld-row">
+            <label class="fld"><span>${t('User name')} ${hint(t('The local Windows account. It becomes an administrator. A Microsoft account isn\'t needed: you can add one later in Windows.'))}</span>
+              <input class="field" name="user" maxlength="20" required autocomplete="off" spellcheck="false" value="${esc(st.user)}"></label>
+            <label class="fld"><span>${t('Keyboard and region')}</span><select class="field" name="locale">${WIN_LOCALES.map(([v, label]) =>
+              `<option value="${v}"${v === st.locale ? ' selected' : ''}>${esc(label)}</option>`).join('')}</select></label>
+          </div>
+          <div class="fld-row">
+            <label class="fld"><span>${t('Password')}</span><input class="field" name="password" type="password" required autocomplete="new-password" value="${esc(st.password)}"></label>
+            <label class="fld"><span>${t('Repeat the password')}</span><input class="field" name="repeat" type="password" required autocomplete="new-password" value="${esc(st.repeat)}"></label>
+          </div>
+          <label class="check"><input type="checkbox" data-win-show> ${t('Show the password')}</label>
+          <div class="fld"><span>${t('Edition')}</span><div class="seg kind-seg" role="radiogroup" aria-label="${t('Edition')}">${[['pro', 'Windows Pro'], ['home', 'Windows Home']].map(([v, label]) =>
+            `<button type="button" role="radio" aria-checked="${v === st.edition}" data-win-edition="${v}">${esc(label)}</button>`).join('')}</div>
+            <small>${t('Activate Windows afterwards with your own product key or digital license.')}</small></div>`;
+      }
+      if (st.step === 2) {
+        const maxGb = Math.floor(opts.maxMemory / 1073741824);
+        return `<h3 class="wz-q">${t('Which network does the VM use?')}</h3>
+          <label class="fld"><span>${t('Network')}</span><select class="field" name="network">${vmNetOptions(opts, st.network)}</select>
+            <small>${t(VM_NET_HELP)}</small></label>
+          <details class="adv"><summary>${t('Size')} <span class="muted small">${esc(t('{cpus} vCPUs · {mem} GB memory · {disk} GB disk', { cpus: st.vcpus, mem: st.memoryGb, disk: st.diskGb }))}</span></summary>
+            <div class="fld-row" style="margin-top:10px">
+              <label class="fld"><span>${t('vCPUs')}</span><input class="field" name="vcpus" type="number" min="2" max="${opts.maxVcpus}" step="1" value="${st.vcpus}"></label>
+              <label class="fld"><span>${t('Memory (GB)')}</span><input class="field" name="memoryGb" type="number" min="4" max="${maxGb}" step="1" value="${st.memoryGb}"></label>
+              <label class="fld"><span>${t('Disk (GB)')}</span><input class="field" name="diskGb" type="number" min="64" max="16384" step="1" value="${st.diskGb}"></label>
+            </div><p class="muted small">${t('Windows 11 needs at least 2 vCPUs, 4 GB memory and a disk of 64 GB.')}</p></details>`;
+      }
+      const net = st.network.replace(':', ': ');
+      const row = (k, v) => `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`;
+      return `<h3 class="wz-q">${t('Ready to install')}</h3>
+        <dl class="facts wz-review">${row(t('Windows disc'), st.source)}${row(t('Name of the VM'), st.name)}${row(t('User name'), st.user)}
+          ${row(t('Edition'), st.edition === 'home' ? 'Windows Home' : 'Windows Pro')}${row(t('Keyboard and region'), (WIN_LOCALES.find(([v]) => v === st.locale) || [, st.locale])[1])}
+          ${row(t('Network'), net)}${row(t('Size'), t('{cpus} vCPUs · {mem} GB memory · {disk} GB disk', { cpus: st.vcpus, mem: st.memoryGb, disk: st.diskGb }))}</dl>
+        <p class="muted small">${t('The VM installs Windows by itself and restarts a few times. That takes 15 to 40 minutes. You can close this window: the VM shows how far it is.')}</p>`;
+    };
+    const draw = () => {
+      const last = st.step === 3;
+      body.innerHTML = `<form class="wz" id="winForm" novalidate>${wzSteps(OUT(), st.step)}<div class="wz-body">${pageHtml()}</div>
+        <p class="form-error" role="alert"></p>
+        <div class="btn-row">${st.step ? `<button class="btn" type="button" data-win-back>${t('Back')}</button>` : `<button class="btn" type="button" data-close>${t('Cancel')}</button>`}
+          <button class="btn primary" type="submit"${st.step === 0 && (!opts.isos.length || upload) ? ' disabled' : ''}>${last ? t('Install Windows') : t('Next')}</button></div></form>`;
+    };
+    const problem = () => {
+      if (st.step === 0 && !st.source) return t('Choose the Windows ISO.');
+      if (st.step === 1) {
+        if (!st.name.trim()) return t('Fill in a name for the VM.');
+        if (taken(st.name)) return t('A VM named {name} already exists.', { name: st.name.trim() });
+        if (!st.user.trim()) return t('Fill in a user name for Windows.');
+        if (!st.password) return t('Choose a password for the Windows account.');
+        if (st.password !== st.repeat) return t('The passwords are not the same.');
+      }
+      if (st.step === 2 && (st.vcpus < 2 || st.memoryGb < 4 || st.diskGb < 64)) return t('Windows 11 needs at least 2 vCPUs, 4 GB memory and a disk of 64 GB.');
+      return '';
+    };
+    draw();
+    body.addEventListener('change', (e) => {
+      if (e.target.matches('[data-win-show]')) { $$('input[name="password"],input[name="repeat"]', body).forEach((i) => { i.type = e.target.checked ? 'text' : 'password'; }); return; }
+      if (!e.target.matches('[data-win-file]')) return;
+      const file = e.target.files[0]; e.target.value = ''; if (!file) return;
+      keep();
+      const ctl = new AbortController();
+      upload = { name: file.name, percent: 0, abort: ctl }; draw();
+      api.upload('/api/vm-media/upload?name=' + encodeURIComponent(file.name), file, { signal: ctl.signal, onProgress: (sent, total) => {
+        if (!upload || upload.abort !== ctl) return;
+        upload.percent = total ? Math.min(99, Math.floor(sent / total * 100)) : 0;
+        const bar = $('.deb-job', body); if (bar) { $('.bar span', bar).style.width = upload.percent + '%'; $('.muted', bar).textContent = upload.percent + '%'; }
+      } }).then(async (r) => {
+        upload = null; opts = await vmOptions().catch(() => opts); st.source = r.name || file.name; if ($('#winForm')) draw();
+      }, (ex) => { upload = null; if ($('#winForm')) draw(); if (ex.status !== 499) toast(ex.message, true); });
+    });
+    body.addEventListener('click', (e) => {
+      if (e.target.closest('[data-win-upload]')) return $('[data-win-file]', body).click();
+      if (e.target.closest('[data-win-stop]')) { if (upload) upload.abort.abort(); return; }
+      const ed = e.target.closest('[data-win-edition]');
+      if (ed) { keep(); st.edition = ed.dataset.winEdition; draw(); return; }
+      if (e.target.closest('[data-win-back]')) { keep(); st.step--; draw(); }
+    });
+    body.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      keep();
+      const err = $('.form-error', body);
+      const why = problem(); if (why) { err.textContent = why; return; }
+      if (st.step < 3) { st.step++; draw(); return; }
+      const btn = $('button[type="submit"]', body);
+      btn.disabled = true; btn.textContent = t('Creating the VM…'); err.textContent = '';
+      try {
+        await api.post('/api/vm-install', { source: st.source, name: st.name.trim(), user: st.user.trim(), password: st.password, edition: st.edition,
+          locale: st.locale, network: st.network, vcpus: st.vcpus, memoryGb: st.memoryGb, diskGb: st.diskGb });
+        loadVms().catch(() => {});
+        winProgressWindow(st.name.trim());
+      } catch (ex) { err.textContent = ex.message; btn.disabled = false; btn.textContent = t('Install Windows'); }
+    });
+  }
+  // The steps of an installation, asked again every 3 s while the window shows them.
+  async function winProgressWindow(name) {
+    openWindow(t('Installing Windows on {name}', { name }), `<p class="lead">${t('Loading…')}</p>`);
+    const body = $('#winBody');
+    const icon = { done: '✓', running: '', failed: '!', waiting: '' };
+    const paint = (j) => {
+      const v = (S.vms || []).find((x) => x.id === name);
+      const live = v && ['on', 'paused'].includes(vmKind(v.state));
+      const ago = (at) => (at ? duration(Math.max(0, Math.round((Date.now() - at) / 1000))) : '');
+      body.innerHTML = `<div class="win-steps">
+          ${j.done ? `<p class="notice ok"><span>${esc(t('Windows is ready. Sign in with {user}.', { user: j.user || '' }))}</span></p>` : ''}
+          ${j.error ? `<p class="notice ${j.paused ? 'warn' : 'bad'}"><span>${esc(tr(j.error))}</span></p>` : ''}
+          <ol class="win-step-list">${j.steps.map((s) => `<li class="${s.state}"><span class="win-dot" aria-hidden="true">${icon[s.state] || ''}</span>
+            <span class="win-step-text"><b>${esc(t(WIN_STEP[s.id]))}</b>
+            ${s.id === 'copy' && (s.state === 'running' || s.state === 'done') && j.written ? `<span class="muted small">${esc(t('{size} written to the disk', { size: bytes(j.written) }))}</span>` : ''}
+            ${s.state === 'running' ? `<span class="muted small">${esc(t('For {time}', { time: ago(s.at) || '0 min' }))}</span>` : ''}</span></li>`).join('')}</ol>
+          ${!j.reports || j.quiet ? `<p class="explain small">${esc(t(j.reports ? 'Windows hasn\'t reported anything for a long time. Open the console to see where it is.' : 'Windows can\'t report its steps from this network. Follow it in the console.'))}</p>` : ''}
+          <p class="muted small">${esc(t('Started {time} ago', { time: ago(j.started) }))}</p>
+          <div class="btn-row">${live ? consoleLink(name, 'btn' + (j.done ? '' : ' primary')) : j.paused ? `<button class="btn primary" type="button" data-win-start>${t('Start the VM')}</button>` : ''}
+            ${j.done ? `<button class="btn" type="button" data-close>${t('Close')}</button>` : `<button class="btn" type="button" data-win-forget>${t('Stop following')}</button>`}</div>
+        </div>`;
+    };
+    let alive = true;
+    const loop = async () => {
+      if (!alive || !document.body.contains(body)) return;
+      try { paint(await api.get('/api/vm-install/' + encodeURIComponent(name))); }
+      catch (e) { body.innerHTML = `<p class="lead">${esc(e.message)}</p>`; return; }
+      setTimeout(loop, 3000);
+    };
+    body.addEventListener('click', async (e) => {
+      if (e.target.closest('[data-win-start]')) { const v = (S.vms || []).find((x) => x.id === name); if (v) vmCommand(v, 'start'); return; }
+      if (!e.target.closest('[data-win-forget]')) return;
+      const ok = await ask(t('Stop following the installation of {name}? The VM keeps running. MajaOS takes out the disc with the answers; before Windows has copied its files, the installation then stops.', { name }), t('Stop following'));
+      if (!ok) return;
+      try { await api.del('/api/vm-install/' + encodeURIComponent(name)); alive = false; win.close(); loadVms().catch(() => {}); } catch (ex) { toast(ex.message, true); }
+    });
+    loop();
+  }
+
 
   /* --- VM forms (create and edit) */
   function vmNameField(d, off = true) {
@@ -13088,6 +13270,8 @@ sudo ./install.sh</pre></div>`}` : '') +
       window.open(s.url, '_blank', 'noopener,noreferrer');
       return;
     }
+    const winBtn = e.target.closest('[data-win-progress]');
+    if (winBtn) { winProgressWindow(winBtn.dataset.winProgress); return; }
     const vmBtn = e.target.closest('[data-vm-menu]');
     if (vmBtn && !menu.contains(vmBtn)) {
       e.preventDefault();

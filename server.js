@@ -45,6 +45,7 @@ const hardware = require('./lib/hardware');
 const docker = require('./lib/docker');
 const vms = require('./lib/vms');
 const vmmedia = require('./lib/vmmedia');
+const wininstall = require('./lib/wininstall');
 const storage = require('./lib/storage');
 const appstore = require('./lib/appstore');
 const settings = require('./lib/settings');
@@ -349,6 +350,14 @@ async function handleApi(req, res, url) {
     if (r.status !== 200) await slow();
     return sendJson(res, r.status, r.data || { error: r.status === 429 ? 'Too many wrong codes. Wait 5 minutes and try again.' : 'That pairing code is wrong or has expired.' });
   }
+  // A Windows VM that installs itself reports its steps here (lib/wininstall.js): without sign-in, with the one-time
+  // token from its answer file. Over plain http too (toHttps lets it through): Windows has no reason to trust our certificate.
+  const winReport = p.match(/^\/api\/vm-install\/report\/([a-f0-9]{32})\/(specialize|done)$/);
+  if (winReport && (method === 'POST' || method === 'GET') && !CFG.demo) {
+    const r = await wininstall.report(winReport[1], winReport[2]).catch(() => null);
+    if (!r) { await slow(); return sendJson(res, 404, { error: 'Unknown installation.' }); }
+    return sendJson(res, 200, r);
+  }
   // The own CA, so a device can trust the HTTPS certificate. Public: it holds no secret.
   if (p === '/api/tls/ca.crt' && method === 'GET') {
     const pem = tlsCert.caPem();
@@ -478,7 +487,18 @@ async function handleApi(req, res, url) {
   }
   if ((m = p.match(/^\/api\/store\/jobs\/([0-9a-f]{12})$/)) && method === 'GET') return sendJson(res, 200, appstore.jobStatus(m[1]));
 
-  if (p === '/api/vms' && method === 'GET') return sendJson(res, 200, await vms.listVms());
+  if (p === '/api/vms' && method === 'GET') return sendJson(res, 200, (await vms.listVms()).map((v) => ({ ...v, install: wininstall.summary(v.id) })));
+  // Windows, installed automatically (lib/wininstall.js).
+  if (p === '/api/vm-install' && method === 'POST') {
+    const body = await readBody(req);
+    req.audit = { target: String(body.name || '') };
+    return sendJson(res, 200, await wininstall.start(body));
+  }
+  if ((m = p.match(/^\/api\/vm-install\/([^/]+)$/)) && m[1] !== 'report') {
+    const name = decodeURIComponent(m[1]);
+    if (method === 'GET') return sendJson(res, 200, wininstall.progress(name));
+    if (method === 'DELETE') return sendJson(res, 200, await wininstall.dismiss(name));
+  }
   if (p === '/api/vms' && method === 'POST') return sendJson(res, 200, await vms.createVm(await readBody(req)));
   if (p === '/api/virt' && method === 'GET') return sendJson(res, 200, await virt.check());
   if (p === '/api/vm-options' && method === 'GET') return sendJson(res, 200, await vms.vmOptions());
@@ -994,7 +1014,7 @@ const isLoopback = (req) => /^(127\.|::1$|::ffff:127\.)/.test(String(req.socket.
 // Browsers that come in over http go to https. Not for the server itself: the remote access tunnel and the
 // updater talk to http://127.0.0.1, and the backup app pairs over http with its own certificate check.
 function toHttps(req, res, url) {
-  if (!secure || req.socket.encrypted || isLoopback(req) || url.pathname.startsWith('/api/backup/pair/')) return false;
+  if (!secure || req.socket.encrypted || isLoopback(req) || url.pathname.startsWith('/api/backup/pair/') || url.pathname.startsWith('/api/vm-install/report/')) return false;
   const host = String(req.headers.host || '').replace(/:\d+$/, '');
   const name = /^[a-z0-9.-]+$|^\[[0-9a-f:.]+\]$/i.test(host) ? host : (req.socket.localAddress || '').replace(/^::ffff:/, '');
   const port = settings.httpsPort();
@@ -1142,6 +1162,7 @@ bind(CFG.port).then(() => {
     paths.detect().catch(() => {}); // pools that already have an appdata/vms/isos folder
     ssh.enforce(settings.getSettings().ssh).catch((e) => console.error('SSH: ' + e.message));
     vms.bootAutostart();
+    wininstall.watch();
     // Updates: 2 minutes after start and then every 6 hours (only what hasn't been checked for 6 hours).
     const check = () => docker.checkUpdates(false).then((r) => r.updates && console.log(r.updates + ' app(s) with an update.')).catch(() => {});
     setTimeout(check, 2 * 60000);
