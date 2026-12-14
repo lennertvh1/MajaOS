@@ -99,6 +99,13 @@
   // Glass is the default: only a device where someone chose MajaOS keeps the landscape.
   const styleNow = () => { try { const v = localStorage.getItem('tb-style'); return STYLES.includes(v) ? v : 'glass'; } catch (e) { return 'glass'; } };
   setStyle(styleNow());
+  // The sun/moon button in the header: switches between light and dark on this device (what the page shows now,
+  // also when it follows the system), like the choice in Settings > General.
+  const darkNow = () => { const m = themeNow(); return m === 'dark' || (m === 'auto' && matchMedia('(prefers-color-scheme: dark)').matches); };
+  $('#themeBtn').addEventListener('click', () => {
+    setTheme(darkNow() ? 'light' : 'dark');
+    $$('input[name="theme"]').forEach((r) => { r.checked = r.value === themeNow(); });
+  });
   // The theme cards (with a small preview) and the light/dark choice, used in Settings > General and the welcome wizard.
   function themeChoicesHtml(title = true) {
     const style = styleNow(), mode = themeNow();

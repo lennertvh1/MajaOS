@@ -2940,10 +2940,10 @@ body.list-drag, body.list-drag * { cursor: grabbing !important; user-select: non
 }
 :root[data-style="astryx"][data-theme="dark"] {
   color-scheme: dark;
-  --text: #ffffff; --muted: #9e9e9e; --faint: #777777;
-  --body-bg: #1b1b1b; --sx-muted: #1b1b1b;
-  --glass: #262626; --glass-strong: #262626;
-  --glass-line: rgba(255, 255, 255, .1); --glass-hover: #303030;
+  --text: #ffffff; --muted: #9e9e9e; --faint: #6a6a6a;
+  --body-bg: #000000; --sx-muted: #000000;
+  --glass: #111111; --glass-strong: #111111;
+  --glass-line: rgba(255, 255, 255, .1); --glass-hover: #1b1b1b;
   --shade: 0 2px 4px rgba(0, 0, 0, .25), 0 4px 8px rgba(0, 0, 0, .4), inset 0 0 0 1px rgba(255, 255, 255, .06);
   --sx-shade-high: 0 4px 6px rgba(0, 0, 0, .5), 0 12px 24px rgba(0, 0, 0, .7), inset 0 0 0 1px rgba(255, 255, 255, .12);
   --track: rgba(255, 255, 255, .1);
@@ -2951,15 +2951,15 @@ body.list-drag, body.list-drag * { cursor: grabbing !important; user-select: non
   --explain: #6d9cfe; --explain-bg: color-mix(in srgb, #6d9cfe 12%, transparent); --explain-line: color-mix(in srgb, #6d9cfe 32%, transparent);
   --link-up: #64af4c;
   --pool-1: #88bcff; --pool-2: #90ca90; --pool-3: #e496f6; --pool-4: #e3c36c; --pool-5: #ff9890;
-  --folder-bg: #303030; --folder-ring: rgba(255, 255, 255, .1);
+  --folder-bg: #1b1b1b; --folder-ring: rgba(255, 255, 255, .1);
 }
 @media (prefers-color-scheme: dark) {
   :root[data-style="astryx"]:not([data-theme="light"]) {
     color-scheme: dark;
-    --text: #ffffff; --muted: #9e9e9e; --faint: #777777;
-    --body-bg: #1b1b1b; --sx-muted: #1b1b1b;
-    --glass: #262626; --glass-strong: #262626;
-    --glass-line: rgba(255, 255, 255, .1); --glass-hover: #303030;
+    --text: #ffffff; --muted: #9e9e9e; --faint: #6a6a6a;
+    --body-bg: #000000; --sx-muted: #000000;
+    --glass: #111111; --glass-strong: #111111;
+    --glass-line: rgba(255, 255, 255, .1); --glass-hover: #1b1b1b;
     --shade: 0 2px 4px rgba(0, 0, 0, .25), 0 4px 8px rgba(0, 0, 0, .4), inset 0 0 0 1px rgba(255, 255, 255, .06);
     --sx-shade-high: 0 4px 6px rgba(0, 0, 0, .5), 0 12px 24px rgba(0, 0, 0, .7), inset 0 0 0 1px rgba(255, 255, 255, .12);
     --track: rgba(255, 255, 255, .1);
@@ -2967,7 +2967,7 @@ body.list-drag, body.list-drag * { cursor: grabbing !important; user-select: non
     --explain: #6d9cfe; --explain-bg: color-mix(in srgb, #6d9cfe 12%, transparent); --explain-line: color-mix(in srgb, #6d9cfe 32%, transparent);
     --link-up: #64af4c;
     --pool-1: #88bcff; --pool-2: #90ca90; --pool-3: #e496f6; --pool-4: #e3c36c; --pool-5: #ff9890;
-    --folder-bg: #303030; --folder-ring: rgba(255, 255, 255, .1);
+    --folder-bg: #1b1b1b; --folder-ring: rgba(255, 255, 255, .1);
   }
 }
 
@@ -3062,3 +3062,12 @@ button.sx-card:hover { background: var(--glass-hover); }
 /* A phone keeps its own tiles (#mHome), which already are a simple dashboard. */
 @media (max-width: 640px) { [data-style="astryx"] :is(.sx-dash, .sx-vms) { display: none; } }
 [data-style="astryx"] .m-tile { border-radius: var(--sx-r-card); backdrop-filter: none; -webkit-backdrop-filter: none; }
+
+/* ---- the light/dark button in the header: the moon in light, the sun in dark */
+.theme-btn .th-sun { display: none; }
+:root[data-theme="dark"] .theme-btn .th-sun { display: block; }
+:root[data-theme="dark"] .theme-btn .th-moon { display: none; }
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .theme-btn .th-sun { display: block; }
+  :root:not([data-theme="light"]) .theme-btn .th-moon { display: none; }
+}
