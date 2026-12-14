@@ -3095,3 +3095,4 @@ button.sx-card:hover { background: var(--glass-hover); }
 .vm-install span { min-width: 0; }
 .win-devs h3 { font-size: 14px; margin: 12px 0 6px; }
 .win-devs .dev-list { max-height: 260px; overflow: auto; }
+.win-pools { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 10px; margin: 4px 0 6px; }

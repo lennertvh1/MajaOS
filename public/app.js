@@ -6206,8 +6206,8 @@
       locale: winLocaleGuess(), network: opts.network, vcpus: Math.min(4, opts.maxVcpus), memoryGb: Math.min(8, Math.floor(opts.maxMemory / 1073741824 / 2) || 4), diskGb: 80,
       pool: opts.vmPool || ((opts.pools || [])[0] || {}).name || '', devs: new Set() };
     let upload = null; // {name, percent, abort}
-    const OUT = () => [t('Windows disc'), t('Account'), t('Hardware'), t('Network'), t('Check')];
-    const LAST = 4;
+    const OUT = () => [t('Windows disc'), t('Account'), t('CPU and memory'), t('Storage'), t('USB and PCIe'), t('Network'), t('Check')];
+    const LAST = 6;
     const devName = (k) => { const d = [...opts.usb, ...opts.pci].find((x) => x.key === k); return d ? d.name : k.replace(/^(usb|pci):/, ''); };
     const body = $('#winBody');
     const keep = () => {
@@ -6249,27 +6249,34 @@
       }
       if (st.step === 2) {
         const maxGb = Math.floor(opts.maxMemory / 1073741824);
-        const pools = opts.pools || [];
-        return `<h3 class="wz-q">${t('How big does the VM get?')}</h3>
+        return `<h3 class="wz-q">${t('How much CPU and memory does the VM get?')}</h3>
           <div class="fld-row">
             <label class="fld"><span>${t('vCPUs')}</span><input class="field" name="vcpus" type="number" min="2" max="${opts.maxVcpus}" step="1" value="${st.vcpus}">
               <small>${t('Your server has {n} threads.', { n: opts.maxVcpus })}</small></label>
             <label class="fld"><span>${t('Memory (GB)')}</span><input class="field" name="memoryGb" type="number" min="4" max="${maxGb}" step="1" value="${st.memoryGb}">
               <small>${t('Your server has {size}.', { size: bytes(opts.maxMemory) })}</small></label>
           </div>
-          <div class="fld-row">
-            <label class="fld"><span>${t('Disk (GB)')} ${hint(t('Grows as needed, does not take everything at once.'))}</span>
-              <input class="field" name="diskGb" type="number" min="64" max="16384" step="1" value="${st.diskGb}"></label>
-            <label class="fld"><span>${t('Pool for the disk')}</span>${pools.length ? `<select class="field" name="pool">${pools.map((p) =>
-              `<option value="${esc(p.name)}"${p.name === st.pool ? ' selected' : ''}>${esc(p.name)} · ${esc(t('{size} free', { size: bytes(p.free) }))}${p.name === opts.vmPool ? ' · ' + esc(t('default')) : ''}</option>`).join('')}</select>`
-              : `<p class="muted small">${esc(opts.vmDir)}</p>`}
-              <small>${t('An SSD pool makes Windows much faster than hard disks.')}</small></label>
-          </div>
-          <p class="muted small">${t('Windows 11 needs at least 2 vCPUs, 4 GB memory and a disk of 64 GB.')}</p>
-          <details class="adv"${st.devs.size ? ' open' : ''}><summary>${t('Devices')} <span class="muted small">${st.devs.size ? esc(t('{n} chosen', { n: st.devs.size })) : esc(t('USB and PCI, optional'))}</span></summary>
-            <div class="win-devs">${devicePickerHtml(opts, st.devs)}</div></details>`;
+          <p class="muted small">${t('Windows 11 needs at least 2 vCPUs and 4 GB memory.')}</p>`;
       }
       if (st.step === 3) {
+        const pools = opts.pools || [];
+        return `<h3 class="wz-q">${t('How big is the disk, and where does it go?')}</h3>
+          <label class="fld"><span>${t('Disk (GB)')} ${hint(t('Grows as needed, does not take everything at once.'))}</span>
+            <input class="field" name="diskGb" type="number" min="64" max="16384" step="1" value="${st.diskGb}">
+            <small>${t('Windows 11 needs a disk of at least 64 GB.')}</small></label>
+          <div class="fld"><span>${t('Pool for the disk')}</span>${pools.length ? `<div class="win-pools">${pools.map((p) =>
+            `<label class="choice-card"><input type="radio" name="pool" value="${esc(p.name)}"${p.name === st.pool ? ' checked' : ''}>
+              <span><b>${esc(p.name)}${p.name === opts.vmPool ? ` <span class="muted small">· ${esc(t('default'))}</span>` : ''}</b>
+              <span class="muted small">${esc(t('{size} free', { size: bytes(p.free) }))}</span></span></label>`).join('')}</div>`
+            : `<p class="muted small">${esc(opts.vmDir)}</p>`}
+            <small>${t('An SSD pool makes Windows much faster than hard disks.')}</small></div>`;
+      }
+      if (st.step === 4) {
+        return `<h3 class="wz-q">${t('Does the VM get a device of its own?')}</h3>
+          <p class="muted small">${t('Optional. A device you pass through is only for the VM while it runs. You can also add one later.')}</p>
+          <div class="win-devs">${devicePickerHtml(opts, st.devs)}</div>`;
+      }
+      if (st.step === 5) {
         return `<h3 class="wz-q">${t('Which network does the VM use?')}</h3>
           <label class="fld"><span>${t('Network')}</span><select class="field" name="network">${vmNetOptions(opts, st.network)}</select>
             <small>${t(VM_NET_HELP)}</small></label>`;
@@ -6298,7 +6305,9 @@
         if (!st.user.trim()) return t('Fill in a user name for Windows.');
         if (st.password !== st.repeat) return t('The passwords are not the same.');
       }
-      if (st.step === 2 && (st.vcpus < 2 || st.memoryGb < 4 || st.diskGb < 64)) return t('Windows 11 needs at least 2 vCPUs, 4 GB memory and a disk of 64 GB.');
+      if (st.step === 2 && (st.vcpus < 2 || st.memoryGb < 4)) return t('Windows 11 needs at least 2 vCPUs and 4 GB memory.');
+      if (st.step === 2 && st.vcpus > opts.maxVcpus) return t('Your server has {n} threads.', { n: opts.maxVcpus });
+      if (st.step === 3 && st.diskGb < 64) return t('Windows 11 needs a disk of at least 64 GB.');
       return '';
     };
     draw();
