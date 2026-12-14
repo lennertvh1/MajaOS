@@ -490,6 +490,7 @@ async function handleApi(req, res, url) {
 
   // Everything running in the background, for the Jobs list in the header (lib/jobs.js).
   if (p === '/api/jobs' && method === 'GET') return sendJson(res, 200, jobs.list());
+  if (p === '/api/jobs/dismiss' && method === 'POST') return sendJson(res, 200, jobs.dismiss(await readBody(req)));
   if (p === '/api/vms' && method === 'GET') return sendJson(res, 200, (await vms.listVms()).map((v) => ({ ...v, install: wininstall.summary(v.id) })));
   // Windows, installed automatically (lib/wininstall.js).
   if (p === '/api/vm-install' && method === 'POST') {

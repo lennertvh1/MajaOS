@@ -12513,7 +12513,7 @@ sudo ./install.sh</pre></div>`}` : '') +
   /* --- Jobs: what runs in the background (GET /api/jobs = lib/jobs.js). The header shows a spinning ring while
      something runs; a click lists every job of the last hour. A job that finishes while the page is open gives a
      message with Open (it stays until it is closed). */
-  let jobsTimer = null, jobsKnown = null; // id → state seen on this page (null until the first answer)
+  let jobsTimer = null, jobsKnown = null, jobsHtml = ''; // id → state seen on this page (null until the first answer)
   const jobsSince = Date.now();
   async function loadJobs() {
     clearTimeout(jobsTimer);
@@ -12547,9 +12547,11 @@ sudo ./install.sh</pre></div>`}` : '') +
       : j.state === 'paused' ? `<span class="job-sub">${esc(j.error ? tr(j.error) : t('Paused'))}</span>`
       : j.state === 'done' ? `<span class="job-sub">${esc(t('Done'))} · ${esc(ago(j.ended))}</span>`
       : j.detail ? `<span class="job-sub">${esc(tr(j.detail))}</span>` : '';
-    return `<button type="button" class="job-item" data-job="${esc(j.id)}">
+    const fin = j.state === 'done' || j.state === 'failed';
+    return `<div class="job-row"><button type="button" class="job-item" data-job="${esc(j.id)}">
       <span class="job-top"><span class="job-state ${esc(j.state)}" aria-hidden="true"></span><b>${esc(jobName(j))}</b>${pct != null ? `<span class="job-pct">${pct}%</span>` : ''}</span>
-      ${sub}${live ? `<span class="bar${pct == null ? ' moving' : ''}"><span style="${pct != null ? `width:${pct}%` : ''}"></span></span>` : ''}</button>`;
+      ${sub}${live ? `<span class="bar${pct == null ? ' moving' : ''}"><span style="${pct != null ? `width:${pct}%` : ''}"></span></span>` : ''}</button>${fin ? `<button type="button" class="job-x" data-job-x="${esc(j.id)}" aria-label="${esc(t('Remove from the list'))}" title="${esc(t('Remove from the list'))}">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button>` : ''}</div>`;
   }
   function renderJobs() {
     const list = S.jobs || [], btn = $('#jobsBtn');
@@ -12564,7 +12566,15 @@ sudo ./install.sh</pre></div>`}` : '') +
     const label = running ? t(running === 1 ? 'Jobs: 1 running' : 'Jobs: {n} running', { n: running }) : t('Jobs');
     btn.setAttribute('aria-label', label); btn.title = label;
     $('#jobsSub').textContent = running ? t(running === 1 ? '1 job running' : '{n} jobs running', { n: running }) : t('Nothing running now');
-    $('#jobsList').innerHTML = list.length ? list.map(jobItem).join('') : `<p class="empty">${esc(t('Nothing running now'))}</p>`;
+    $('#jobsClear').hidden = !list.some((j) => j.state === 'done' || j.state === 'failed');
+    // Only when something changed: a list redrawn under the pointer swallows the click (and the focus).
+    const html = list.length ? list.map(jobItem).join('') : `<p class="empty">${esc(t('Nothing running now'))}</p>`;
+    if (html !== jobsHtml) {
+      const focusId = document.activeElement && document.activeElement.closest('#jobsList') ? (document.activeElement.dataset.job || document.activeElement.dataset.jobX) : null;
+      $('#jobsList').innerHTML = html; jobsHtml = html;
+      const again = focusId && $$('[data-job], [data-job-x]', $('#jobsList')).find((x) => (x.dataset.job || x.dataset.jobX) === focusId);
+      if (again) again.focus();
+    }
     if (!list.length) closeJobs(false);
   }
   function openJob(j) {
@@ -12596,12 +12606,22 @@ sudo ./install.sh</pre></div>`}` : '') +
     const first = $('.job-item', menu); if (first) first.focus();
     loadJobs();
   });
+  async function dismissJobs(body) {
+    try {
+      const r = await api.post('/api/jobs/dismiss', body);
+      S.jobs = r.jobs || []; renderJobs(); renderNotes();
+      const first = $('.job-item', $('#jobsMenu')); if (first && !$('#jobsMenu').hidden) first.focus();
+    } catch (e) { toast(e.message, true); }
+  }
   $('#jobsMenu').addEventListener('click', (e) => {
+    const x = e.target.closest('[data-job-x]');
+    if (x) { dismissJobs({ ids: [x.dataset.jobX] }); return; }
+    if (e.target.closest('#jobsClear')) { dismissJobs({ all: true }); return; }
     const b = e.target.closest('[data-job]'); if (!b) return;
     const j = (S.jobs || []).find((x) => x.id === b.dataset.job); if (j) openJob(j);
   });
   $('#jobsMenu').addEventListener('keydown', (e) => {
-    const items = $$('.job-item', $('#jobsMenu')), i = items.indexOf(document.activeElement);
+    const items = $$('.job-item, .job-x, #jobsClear:not([hidden])', $('#jobsMenu')), i = items.indexOf(document.activeElement);
     if ((e.key === 'ArrowDown' || e.key === 'ArrowUp') && items.length) { e.preventDefault(); items[(i + (e.key === 'ArrowDown' ? 1 : items.length - 1)) % items.length].focus(); }
     else if (e.key === 'Escape') { e.preventDefault(); closeJobs(true); }
     else if (e.key === 'Tab') closeJobs(false);

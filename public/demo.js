@@ -1938,7 +1938,16 @@
   const jobEnd = (key) => (jobSeen[key] = jobSeen[key] || Date.now());
   const WIN_STEP_LABEL = { prepare: 'Preparing the VM and the answer file', boot: 'Starting from the Windows disc', copy: 'Copying Windows files',
     setup: 'Installing devices and setting up your account', ready: 'Signing in for the first time and cleaning up' };
-  function demoJobs() {
+  const jobHidden = {}; // like DATA_DIR/jobs-hidden.json: id → when that job ended
+  function demoDismiss(b) {
+    const fin = demoJobs(true).jobs.filter((j) => (j.state === 'done' || j.state === 'failed') && j.ended);
+    const ids = b.all ? fin.map((j) => j.id) : Array.isArray(b.ids) ? b.ids.map(String) : [];
+    if (!b.all && !ids.length) throw err('Choose which jobs to remove from the list.');
+    let n = 0;
+    for (const j of fin) if (ids.includes(j.id)) { jobHidden[j.id] = j.ended; n++; }
+    return { removed: n, ...demoJobs() };
+  }
+  function demoJobs(all) {
     const out = [], safe = (fn) => { try { fn(); } catch (e) { /* a source that fails is left out */ } };
     safe(() => Object.keys(winJobs).forEach((n) => {
       const j = winJob(n), state = j.done ? 'done' : j.paused ? 'paused' : 'running';
@@ -1977,7 +1986,7 @@
         state, started: upd.job.start, ended: state === 'running' ? null : jobEnd('majaos:' + upd.job.start), error: null, open: { type: 'settings', page: 'update' } });
     });
     const now = Date.now(), rank = { running: 0, paused: 1, failed: 2, done: 3 };
-    const shown = out.filter((j) => j.state === 'running' || j.state === 'paused' || (j.ended && now - j.ended < 3600000));
+    const shown = out.filter((j) => j.state === 'running' || j.state === 'paused' || (j.ended && now - j.ended < 3600000 && (all || !(jobHidden[j.id] != null && j.ended <= jobHidden[j.id]))));
     shown.sort((a, b) => rank[a.state] - rank[b.state] || (b.ended || b.started || 0) - (a.ended || a.started || 0));
     return { jobs: shown, running: shown.filter((j) => j.state === 'running').length };
   }
@@ -4010,6 +4019,7 @@
         fail: ok ? null : 'This link doesn\'t point to a disk file or ISO (.iso, .qcow2, .img, .raw, .vmdk, .vhdx or .vdi, also packed as .xz, .gz or .zip).' });
       return vmJobOut(id);
     }
+    if (path === '/api/jobs/dismiss') return demoDismiss(body || {});
     if (path === '/api/vm-install') {
       const name = String(body.name || '').trim();
       checkFields({ ...body, name });

@@ -3126,3 +3126,12 @@ button.sx-card:hover { background: var(--glass-hover); }
 .job-state.done { background: var(--ok); } .job-state.failed { background: var(--bad); } .job-state.paused { background: var(--warn); }
 .job-state.running { animation: busy 1.2s ease-in-out infinite; }
 .jobs-list .empty { padding: 10px; margin: 0; color: var(--muted); font-size: 13.5px; }
+.jobs-head { grid-template-columns: 1fr auto; align-items: center; column-gap: 10px; }
+.jobs-head b, .jobs-head span { grid-column: 1; }
+.jobs-head #jobsClear { grid-column: 2; grid-row: 1 / span 2; }
+.job-row { display: flex; align-items: flex-start; gap: 2px; }
+.job-row .job-item { flex: 1; min-width: 0; }
+.job-x { flex: none; display: grid; place-items: center; width: 30px; height: 30px; margin-top: 5px; border: 0; border-radius: 8px; background: transparent; color: var(--muted); cursor: pointer; }
+.job-x:hover, .job-x:focus-visible { background: var(--glass-hover); color: var(--text); outline: none; }
+.job-x:focus-visible { box-shadow: inset 0 0 0 2px var(--accent); }
+.job-x svg { width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }

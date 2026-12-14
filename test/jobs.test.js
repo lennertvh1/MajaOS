@@ -2,6 +2,9 @@
 const test = require('node:test');
 const assert = require('node:assert');
 const path = require('node:path');
+const fs = require('node:fs');
+const os = require('node:os');
+process.env.DATA_DIR = fs.mkdtempSync(path.join(os.tmpdir(), 'majaos-jobs-'));
 
 // lib/jobs.js only reads other modules: fake them in the require cache.
 const stub = (name, exports) => {
@@ -48,4 +51,20 @@ test('a finished Windows installation says so, and a source that fails is left o
   assert.equal(w.percent, 100);
   win = [{ vm: 'Old', step: 'ready', started: now - 9 * 3600000, done: now - 2 * 3600000, steps: [] }];
   assert.ok(!jobs.list(now).jobs.some((j) => j.type === 'win'), 'older than an hour');
+});
+
+test('finished jobs can be taken off the list, one or all; running jobs stay, a later run shows again', () => {
+  win = [{ vm: 'W1', step: 'ready', started: now - 60000, done: now - 1000, steps: [] }, { vm: 'W2', step: 'copy', started: now - 5000, done: null, steps: [] }];
+  const ids = () => jobs.list().jobs.map((j) => j.id);
+  assert.ok(ids().includes('win:W1') && ids().includes('backup:b1'));
+  jobs.dismiss({ ids: ['win:W1'] });
+  assert.ok(!ids().includes('win:W1'));
+  assert.ok(ids().includes('backup:b1'));
+  const r = jobs.dismiss({ all: true });
+  assert.deepStrictEqual(r.jobs.map((j) => j.state).filter((x) => x !== 'running'), []);
+  assert.ok(ids().includes('win:W2') && ids().includes('app:a1'));
+  // The same installation name done again later: shown again.
+  win = [{ vm: 'W1', step: 'ready', started: now, done: Date.now() + 1000, steps: [] }];
+  assert.ok(ids().includes('win:W1'));
+  assert.throws(() => jobs.dismiss({}), /Choose which jobs/);
 });
