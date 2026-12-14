@@ -371,7 +371,7 @@ window.TB_LANG.nl = {
   "Choose a kind of connection.": "Kies een soort verbinding.",
   "Choose a layout: stripe, mirror, RAID-Z1, RAID-Z2, RAID-Z3 or mirror pairs.": "Kies een indeling: stripe, mirror, RAID-Z1, RAID-Z2, RAID-Z3 of mirror-paren.",
   "Choose a name.": "Kies een naam.",
-  "Choose a name of 1 to 63 characters: letters, digits, spaces and . _ - ( ).": "Kies een naam van 1 tot 63 tekens: letters, cijfers, spaties en . _ - ( ).",
+  "Choose a name of 1 to 63 characters without spaces: letters, digits and . _ - ( ).": "Kies een naam van 1 tot 63 tekens zonder spaties: letters, cijfers en . _ - ( ).",
   "Choose a name that starts with a letter, with letters, digits, - or _ (e.g. tank or fast). Names like mirror or raidz are not allowed.": "Kies een naam die met een letter begint, met letters, cijfers, - of _ (bv. tank of snel). Namen als mirror of raidz zijn niet toegelaten.",
   "Choose a name with letters, digits, - or _ (at most 32 characters), e.g. google.": "Kies een naam met letters, cijfers, - of _ (maximaal 32 tekens), bv. google.",
   "Choose a name with letters, digits, - or _ (at most 32 characters), e.g. MacBook-Lies.": "Kies een naam met letters, cijfers, - of _ (maximaal 32 tekens), bv. MacBook-Lies.",

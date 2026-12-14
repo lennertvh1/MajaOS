@@ -6201,7 +6201,7 @@
     try { opts = await vmOptions(); } catch (e) { $('#winBody').innerHTML = `<p class="lead">${esc(e.message)}</p>`; return; }
     const winIsos = () => opts.isos.filter((f) => /win/i.test(f.name));
     const taken = (n) => (S.vms || []).some((v) => v.name.toLowerCase() === n.trim().toLowerCase());
-    let free = 'Windows 11'; for (let i = 2; taken(free); i++) free = 'Windows 11 (' + i + ')';
+    let free = 'Windows-11'; for (let i = 2; taken(free); i++) free = 'Windows-11-' + i;
     const st = { step: 0, source: (winIsos()[0] || opts.isos[0] || {}).name || '', name: free, user: '', password: '', repeat: '', edition: 'pro',
       locale: winLocaleGuess(), network: opts.network, vcpus: Math.min(4, opts.maxVcpus), memoryGb: Math.min(8, Math.floor(opts.maxMemory / 1073741824 / 2) || 4), diskGb: 80,
       pool: opts.vmPool || ((opts.pools || [])[0] || {}).name || '', devs: new Set() };
@@ -6301,6 +6301,7 @@
       if (st.step === 0 && !st.source) return t('Choose the Windows ISO.');
       if (st.step === 1) {
         if (!st.name.trim()) return t('Fill in a name for the VM.');
+        if (!/^[A-Za-z0-9][A-Za-z0-9._()-]{0,62}$/.test(st.name.trim())) return t('Choose a name of 1 to 63 characters without spaces: letters, digits and . _ - ( ).');
         if (taken(st.name)) return t('A VM named {name} already exists.', { name: st.name.trim() });
         if (!st.user.trim()) return t('Fill in a user name for Windows.');
         if (st.password !== st.repeat) return t('The passwords are not the same.');

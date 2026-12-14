@@ -369,7 +369,7 @@ window.TB_LANG.ja = {
   "Choose a kind of connection.": "接続の種類を選んでください。",
   "Choose a layout: stripe, mirror, RAID-Z1, RAID-Z2, RAID-Z3 or mirror pairs.": "構成を選んでください: ストライプ、ミラー、RAID-Z1、RAID-Z2、RAID-Z3、ミラーペア。",
   "Choose a name.": "名前を選んでください。",
-  "Choose a name of 1 to 63 characters: letters, digits, spaces and . _ - ( ).": "1 から 63 文字の名前にしてください。英字、数字、空白、. _ - ( ) が使えます。",
+  "Choose a name of 1 to 63 characters without spaces: letters, digits and . _ - ( ).": "1 から 63 文字の、空白を含まない名前にしてください。英字、数字、. _ - ( ) が使えます。",
   "Choose a name that starts with a letter, with letters, digits, - or _ (e.g. tank or fast). Names like mirror or raidz are not allowed.": "英字で始まる名前にしてください。英字、数字、-、_ が使えます（例: tank や fast）。mirror や raidz のような名前は使えません。",
   "Choose a name with letters, digits, - or _ (at most 32 characters), e.g. google.": "英字、数字、-、_ の名前にしてください（32 文字まで）。例: google。",
   "Choose a name with letters, digits, - or _ (at most 32 characters), e.g. MacBook-Lies.": "英字、数字、-、_ の名前にしてください（32 文字まで）。例: MacBook-Lies。",

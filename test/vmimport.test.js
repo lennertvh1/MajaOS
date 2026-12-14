@@ -90,7 +90,7 @@ test('a disk file from the ISO folder is copied into the VM folder', async () =>
 test('Use the file as it is: the file itself is the disk, nothing is copied', async () => {
   reset();
   const file = path.join(pool, 'isos', 'haos.qcow2');
-  const r = await vms.createVm({ ...base, name: 'In place', source: 'haos.qcow2', inPlace: true });
+  const r = await vms.createVm({ ...base, name: 'In-place', source: 'haos.qcow2', inPlace: true });
   assert.equal(r.inPlace, true);
   assert.equal(r.disk, file);
   assert.ok(!calls().some((c) => c.tool === 'qemu-img' && c.args[0] === 'convert'));
@@ -169,4 +169,8 @@ test('parseBootSectors reads MBR and GPT', () => {
   assert.equal(vms.parseBootSectors(g), 'bios');
   Buffer.from('28732ac11ff8d211ba4b00a0c93ec93b', 'hex').copy(g, 8192 + 128);
   assert.equal(vms.parseBootSectors(g), 'uefi');
+});
+
+test('a VM name with a space is refused, because virt-install refuses it', async () => {
+  await assert.rejects(vms.createVm({ name: 'Windows 11', os: 'win11', media: 'iso', source: 'x.iso' }), /without spaces/);
 });

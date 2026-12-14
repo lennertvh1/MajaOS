@@ -369,7 +369,7 @@ window.TB_LANG.zh = {
   "Choose a kind of connection.": "选择一种连接。",
   "Choose a layout: stripe, mirror, RAID-Z1, RAID-Z2, RAID-Z3 or mirror pairs.": "选择布局：条带、镜像、RAID-Z1、RAID-Z2、RAID-Z3 或镜像对。",
   "Choose a name.": "选择一个名称。",
-  "Choose a name of 1 to 63 characters: letters, digits, spaces and . _ - ( ).": "名称用 1 到 63 个字符：字母、数字、空格以及 . _ - ( )。",
+  "Choose a name of 1 to 63 characters without spaces: letters, digits and . _ - ( ).": "名称用 1 到 63 个字符，不含空格：字母、数字以及 . _ - ( )。",
   "Choose a name that starts with a letter, with letters, digits, - or _ (e.g. tank or fast). Names like mirror or raidz are not allowed.": "名称以字母开头，使用字母、数字、- 或 _（例如 tank 或 fast）。不能使用 mirror 或 raidz 这类名称。",
   "Choose a name with letters, digits, - or _ (at most 32 characters), e.g. google.": "名称使用字母、数字、- 或 _（最多 32 个字符），例如 google。",
   "Choose a name with letters, digits, - or _ (at most 32 characters), e.g. MacBook-Lies.": "名称使用字母、数字、- 或 _（最多 32 个字符），例如 MacBook-Lies。",

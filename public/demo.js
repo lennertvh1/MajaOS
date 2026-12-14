@@ -2093,9 +2093,9 @@
     }
     return changed;
   }
-  const NAME = /^[A-Za-z0-9][A-Za-z0-9 ._()-]{0,62}$/;
+  const NAME = /^[A-Za-z0-9][A-Za-z0-9._()-]{0,62}$/;
   function checkFields(b) {
-    if (b.name !== undefined && !NAME.test(String(b.name).trim())) throw err('Choose a name of 1 to 63 characters: letters, digits, spaces and . _ - ( ).');
+    if (b.name !== undefined && !NAME.test(String(b.name).trim())) throw err('Choose a name of 1 to 63 characters without spaces: letters, digits and . _ - ( ).');
     if (!(b.vcpus >= 1 && b.vcpus <= 16)) throw err("The number of vCPUs must be between 1 and 16.");
     if (!(b.memoryGb >= 0.25 && b.memoryGb <= 32)) throw err('Memory must be between 0.25 and 32 GB.');
     if (b.delay != null && !(b.delay >= 0 && b.delay <= 3600)) throw err('The start delay must be between 0 and 3600.');

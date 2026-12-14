@@ -369,7 +369,7 @@ window.TB_LANG.pl = {
   "Choose a kind of connection.": "Wybierz rodzaj połączenia.",
   "Choose a layout: stripe, mirror, RAID-Z1, RAID-Z2, RAID-Z3 or mirror pairs.": "Wybierz układ: stripe, mirror, RAID-Z1, RAID-Z2, RAID-Z3 albo pary mirror.",
   "Choose a name.": "Wybierz nazwę.",
-  "Choose a name of 1 to 63 characters: letters, digits, spaces and . _ - ( ).": "Wybierz nazwę od 1 do 63 znaków: litery, cyfry, spacje oraz . _ - ( ).",
+  "Choose a name of 1 to 63 characters without spaces: letters, digits and . _ - ( ).": "Wybierz nazwę od 1 do 63 znaków bez spacji: litery, cyfry oraz . _ - ( ).",
   "Choose a name that starts with a letter, with letters, digits, - or _ (e.g. tank or fast). Names like mirror or raidz are not allowed.": "Wybierz nazwę zaczynającą się od litery, z liter, cyfr, - lub _ (np. tank lub szybka). Nazwy takie jak mirror lub raidz są niedozwolone.",
   "Choose a name with letters, digits, - or _ (at most 32 characters), e.g. google.": "Wybierz nazwę z liter, cyfr, - lub _ (co najwyżej 32 znaki), np. google.",
   "Choose a name with letters, digits, - or _ (at most 32 characters), e.g. MacBook-Lies.": "Wybierz nazwę z liter, cyfr, - lub _ (co najwyżej 32 znaki), np. MacBook-Lies.",
