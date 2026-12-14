@@ -22,7 +22,7 @@ test('the user name, password, edition and region are checked', () => {
   assert.throws(() => w.validateRequest({ user: 'a/b', password: 'x' }), /can't contain/);
   assert.throws(() => w.validateRequest({ user: 'Administrator', password: 'x' }), /already uses/);
   assert.throws(() => w.validateRequest({ user: 'x'.repeat(21), password: 'x' }), /20 characters/);
-  assert.throws(() => w.validateRequest({ user: 'lennert', password: '' }), /password/);
+  assert.strictEqual(w.validateRequest({ user: 'lennert', password: '' }).password, '');
   assert.throws(() => w.validateRequest({ user: 'lennert', password: 'x', edition: 'enterprise' }), /Pro or Home/);
   assert.throws(() => w.validateRequest({ user: 'lennert', password: 'x', locale: 'xx-XX' }), /keyboard/);
 });
@@ -85,4 +85,12 @@ test('USB and PCI devices of a new VM become virt-install --hostdev arguments', 
   assert.throws(() => hostdevArgs(['usb:1234:5678'], opts), /not plugged in/);
   assert.throws(() => hostdevArgs(['pci:0000:0a:00.0'], { ...opts, iommu: false }), /IOMMU/);
   assert.throws(() => hostdevArgs(['disk:sda'], opts), /Unknown device/);
+});
+
+test('an account without a password keeps signing in by itself', () => {
+  const base = { lang: 'nl-NL', locale: 'nl-BE', user: 'Jan', edition: 'pro', computer: 'PC', timezone: null, report: null };
+  const none = w.buildUnattend({ ...base, password: '' });
+  assert.match(none, /<Password><Value><\/Value><PlainText>true<\/PlainText><\/Password>/);
+  assert.doesNotMatch(none, /LogonCount/);
+  assert.match(w.buildUnattend({ ...base, password: 'x' }), /<LogonCount>1<\/LogonCount>/);
 });

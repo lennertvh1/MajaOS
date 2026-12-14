@@ -6239,8 +6239,8 @@
               `<option value="${v}"${v === st.locale ? ' selected' : ''}>${esc(label)}</option>`).join('')}</select></label>
           </div>
           <div class="fld-row">
-            <label class="fld"><span>${t('Password')}</span><input class="field" name="password" type="password" required autocomplete="new-password" value="${esc(st.password)}"></label>
-            <label class="fld"><span>${t('Repeat the password')}</span><input class="field" name="repeat" type="password" required autocomplete="new-password" value="${esc(st.repeat)}"></label>
+            <label class="fld"><span>${t('Password')} ${hint(t('Leave it empty for an account without a password: Windows then signs in by itself every time.'))}</span><input class="field" name="password" type="password" autocomplete="new-password" placeholder="${esc(t('No password'))}" value="${esc(st.password)}"></label>
+            <label class="fld"><span>${t('Repeat the password')}</span><input class="field" name="repeat" type="password" autocomplete="new-password" value="${esc(st.repeat)}"></label>
           </div>
           <label class="check"><input type="checkbox" data-win-show> ${t('Show the password')}</label>
           <div class="fld"><span>${t('Edition')}</span><div class="seg kind-seg" role="radiogroup" aria-label="${t('Edition')}">${[['pro', 'Windows Pro'], ['home', 'Windows Home']].map(([v, label]) =>
@@ -6277,7 +6277,7 @@
       const net = st.network.replace(':', ': ');
       const row = (k, v) => `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`;
       return `<h3 class="wz-q">${t('Ready to install')}</h3>
-        <dl class="facts wz-review">${row(t('Windows disc'), st.source)}${row(t('Name of the VM'), st.name)}${row(t('User name'), st.user)}
+        <dl class="facts wz-review">${row(t('Windows disc'), st.source)}${row(t('Name of the VM'), st.name)}${row(t('User name'), st.user)}${st.password ? '' : row(t('Password'), t('No password: Windows signs in by itself'))}
           ${row(t('Edition'), st.edition === 'home' ? 'Windows Home' : 'Windows Pro')}${row(t('Keyboard and region'), (WIN_LOCALES.find(([v]) => v === st.locale) || [, st.locale])[1])}
           ${row(t('Network'), net)}${row(t('Size'), t('{cpus} vCPUs · {mem} GB memory · {disk} GB disk', { cpus: st.vcpus, mem: st.memoryGb, disk: st.diskGb }))}
           ${st.pool ? row(t('Pool for the disk'), st.pool) : ''}${st.devs.size ? row(t('Devices'), [...st.devs].map(devName).join(', ')) : ''}</dl>
@@ -6296,7 +6296,6 @@
         if (!st.name.trim()) return t('Fill in a name for the VM.');
         if (taken(st.name)) return t('A VM named {name} already exists.', { name: st.name.trim() });
         if (!st.user.trim()) return t('Fill in a user name for Windows.');
-        if (!st.password) return t('Choose a password for the Windows account.');
         if (st.password !== st.repeat) return t('The passwords are not the same.');
       }
       if (st.step === 2 && (st.vcpus < 2 || st.memoryGb < 4 || st.diskGb < 64)) return t('Windows 11 needs at least 2 vCPUs, 4 GB memory and a disk of 64 GB.');

@@ -3969,7 +3969,6 @@
       if (user.length > 20) throw err('A Windows user name has at most 20 characters.');
       if (/["/\\[\]:;|=,+*?<>@%]/.test(user) || /\.$/.test(user)) throw err('A Windows user name can\'t contain " / \\ [ ] : ; | = , + * ? < > @ % or end with a dot.');
       if (['administrator', 'guest', 'defaultaccount', 'wdagutilityaccount', 'system', 'none'].includes(user.toLowerCase())) throw err('Windows already uses the name ' + user + '. Choose another user name.');
-      if (!password) throw err('Choose a password for the Windows account.');
       if (!['pro', 'home'].includes(body.edition || 'pro')) throw err('Choose Windows Pro or Home.');
       if (!['nl-BE', 'fr-BE', 'nl-NL', 'fr-FR', 'de-DE', 'en-GB', 'en-US', 'es-ES'].includes(body.locale || 'en-US')) throw err('Choose a keyboard and region from the list.');
       if (vms.some((v) => v.name === name)) throw err('A VM named ' + name + ' already exists.', 409);
