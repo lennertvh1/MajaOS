@@ -84,10 +84,11 @@
   }
   const themeNow = () => { try { return localStorage.getItem('tb-theme') || 'auto'; } catch (e) { return 'auto'; } };
   setTheme(themeNow());
-  // Style per device, apart from light or dark: the MajaOS landscape, or Glass (frosted glass on soft colours).
-  const STYLES = ['majaos', 'glass'];
+  // Style per device, apart from light or dark: the MajaOS landscape, Glass (frosted glass on soft colours)
+  // or Astryx (flat and plain, after Meta's Astryx design system, with a simple dashboard instead of the widgets).
+  const STYLES = ['majaos', 'glass', 'astryx'];
   function setStyle(v) {
-    if (v === 'majaos') delete document.documentElement.dataset.style; else document.documentElement.dataset.style = 'glass';
+    if (v === 'majaos') delete document.documentElement.dataset.style; else document.documentElement.dataset.style = v === 'astryx' ? 'astryx' : 'glass';
     try { localStorage.setItem('tb-style', STYLES.includes(v) ? v : 'glass'); } catch (e) { /* private window */ }
     // An open page window (e.g. Settings, where the style is chosen) switches between page and window right away.
     for (const id of ['win', 'setWin', 'pop']) {
@@ -102,7 +103,7 @@
   function themeChoicesHtml(title = true) {
     const style = styleNow(), mode = themeNow();
     return `<h2 class="pane-title">${t('Theme')}${title ? ' ' + hint(t('Applies to this device only.')) : ''}</h2>
-      <div class="theme-choices" role="radiogroup" aria-label="${t('Theme')}">${[['majaos', 'MajaOS', t('A landscape at dusk')], ['glass', t('Glass'), t('Frosted glass on soft colours')]].map(([k, name, sub]) => `
+      <div class="theme-choices" role="radiogroup" aria-label="${t('Theme')}">${[['majaos', 'MajaOS', t('A landscape at dusk')], ['glass', t('Glass'), t('Frosted glass on soft colours')], ['astryx', 'Astryx', t('Flat and plain, with a simple dashboard')]].map(([k, name, sub]) => `
         <label class="theme-card"><input type="radio" name="uistyle" value="${k}"${k === style ? ' checked' : ''}>
           <span class="theme-prev theme-prev-${k}" aria-hidden="true"><i></i><i></i><i></i></span>
           <span class="theme-name">${esc(name)}</span><span class="theme-sub">${esc(sub)}</span></label>`).join('')}
@@ -1355,7 +1356,43 @@
     ai: '<path d="M12 3l1.8 4.7L18.5 9.5l-4.7 1.8L12 16l-1.8-4.7L5.5 9.5l4.7-1.8z"/>',
     ups: '<rect x="2.5" y="7" width="17" height="10" rx="2"/><path d="M21.5 10.5v3M11 9l-2 3.5h4L11 16"/>',
   };
+  // Astryx: one row of plain cards above the apps instead of the widgets (System, Storage, Apps, VMs).
+  // Built from the same data as the widgets; only drawn while that style is on.
+  const SX_ICONS = {
+    sys: '<rect x="7" y="7" width="10" height="10" rx="1.5"/><path d="M10 3v4M14 3v4M10 17v4M14 17v4M3 10h4M3 14h4M17 10h4M17 14h4"/>',
+    storage: '<ellipse cx="12" cy="6" rx="8" ry="3"/><path d="M4 6v12c0 1.7 3.6 3 8 3s8-1.3 8-3V6"/>',
+    apps: '<rect x="4" y="4" width="6.5" height="6.5" rx="1.6"/><rect x="13.5" y="4" width="6.5" height="6.5" rx="1.6"/><rect x="4" y="13.5" width="6.5" height="6.5" rx="1.6"/><rect x="13.5" y="13.5" width="6.5" height="6.5" rx="1.6"/>',
+    vms: '<rect x="3" y="4" width="18" height="13" rx="2"/><path d="M8 21h8M12 17v4"/>',
+  };
+  function renderSimpleDash() {
+    const box = $('#sxDash');
+    if (!box || document.documentElement.dataset.style !== 'astryx') return;
+    const o = S.overview || {};
+    const pct = (v) => (v == null ? '–' : nf0.format(Math.round(v)) + '%');
+    const meter = (label, p, value) => `<span class="sx-meter"><span class="sx-k">${esc(label)}</span><span class="sx-v">${esc(value)}</span>
+      <span class="bar"><span class="${p == null ? '' : level(p)}" style="width:${p == null ? 0 : Math.min(100, p).toFixed(1)}%"></span></span></span>`;
+    const card = (open, icon, label, value, sub, extra = '', pill = null) => `<${open ? `button type="button" ${open}` : 'div'} class="sx-card">
+        <span class="sx-head"><svg viewBox="0 0 24 24" aria-hidden="true">${icon}</svg><span>${esc(label)}</span>${pill ? `<span class="pill ${pill[1] || ''}">${esc(pill[0])}</span>` : ''}</span>
+        <span class="sx-value">${esc(value)}</span>${sub ? `<span class="sx-sub">${esc(sub)}</span>` : ''}${extra}</${open ? 'button' : 'div'}>`;
+    const cards = [];
+    const cpu = o.cpu && o.cpu.percent, mem = o.memory && o.memory.percent;
+    cards.push(card('data-open="system"', SX_ICONS.sys, t('System'), pct(cpu), o.uptime != null ? t('Up for {time}', { time: duration(o.uptime) }) : '',
+      meter('CPU', cpu, pct(cpu)) + meter('RAM', mem, o.memory ? t('{used} of {total}', { used: bytes(o.memory.used), total: bytes(o.memory.total) }) : '–')));
+    const s = o.storage;
+    if (s && s.pools) {
+      const used = s.total ? (s.used / s.total) * 100 : 0;
+      cards.push(card('data-open="storage"', SX_ICONS.storage, t('Storage'), bytes(s.free) + ' ' + t('free'), t('{used} of {total} used', { used: bytes(s.used), total: bytes(s.total) }),
+        `<span class="bar"><span class="${level(used, 80, 92)}" style="width:${used.toFixed(1)}%"></span></span>`, poolHealth(s.health)));
+    } else cards.push(card('data-open="storage"', SX_ICONS.storage, t('Storage'), '–', t('No pool yet')));
+    const apps = S.apps || [], running = apps.filter(isRunning).length, upd = apps.filter((a) => a.update === true).length;
+    cards.push(card('', SX_ICONS.apps, t('Apps'), nf0.format(running), t('{n} of {total} running', { n: running, total: apps.length }), '',
+      upd ? [t(upd === 1 ? '{n} update' : '{n} updates', { n: upd }), 'warn'] : null));
+    const vms = S.vms || [], vmOn = vms.filter((v) => vmKind(v.state) === 'on').length;
+    cards.push(card('data-open="vms"', SX_ICONS.vms, t('Virtual machines'), nf0.format(vmOn), t('{n} of {total} running', { n: vmOn, total: vms.length })));
+    box.innerHTML = cards.join('');
+  }
   function renderMobileHome() {
+    renderSimpleDash();
     const box = $('#mHome');
     if (!box || !mqPhone.matches) return;
     const hidden = new Set(((S.layout && S.layout.widgets) || {}).hidden || []);
@@ -7858,7 +7895,7 @@
     });
     el.onchange = async (e) => {
       if (e.target.name === 'theme') { setTheme(e.target.value); return; }
-      if (e.target.name === 'uistyle') { setStyle(e.target.value); return; }
+      if (e.target.name === 'uistyle') { setStyle(e.target.value); renderSimpleDash(); return; }
       if (e.target.name === 'experience') {
         try {
           const r = await api.post('/api/settings', { experience: e.target.value });
@@ -12717,7 +12754,7 @@ sudo ./install.sh</pre></div>`}` : '') +
             ${themeChoicesHtml(false)}`;
           el.onchange = async (e) => {
             if (e.target.name === 'theme') { setTheme(e.target.value); return; }
-            if (e.target.name === 'uistyle') { setStyle(e.target.value); return; }
+            if (e.target.name === 'uistyle') { setStyle(e.target.value); renderSimpleDash(); return; }
             if (e.target.name !== 'lang') return;
             const sel = e.target, prev = LANG;
             try { await onbSetLanguage(sel.value); }
