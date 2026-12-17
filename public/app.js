@@ -6196,24 +6196,28 @@
   });
   // New VM: first the choice between the automatic Windows installation and a VM set up by hand.
   // The most used systems, each a shortcut into the New VM form with its system, sizes, a name and its download page.
-  // Icons are plain monograms in MajaOS's own colours, never a product's logo.
+  // Logos come from the open dashboard-icons collection (the same one the app tiles use), loaded by the browser;
+  // without a connection the tile shows a monogram in MajaOS's own colours.
+  const VM_LOGO_CDN = 'https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/svg/';
   const VM_PRESETS = [
-    { id: 'windows', label: 'Windows 10 or 11', sub: 'Installs itself: choose the ISO, a user name and a password.', mono: 'W', tone: 1 },
-    { id: 'ubuntu', match: /ubuntu(?!.*server)/i, os: 'ubuntu', label: 'Ubuntu Desktop', sub: 'Linux with a desktop', name: 'Ubuntu', vcpus: 4, memoryGb: 4, diskGb: 40, page: 'https://ubuntu.com/download/desktop', mono: 'U', tone: 4 },
-    { id: 'ubuntu-server', match: /ubuntu.*server/i, os: 'ubuntu', label: 'Ubuntu Server', sub: 'Linux for services, without a desktop', name: 'Ubuntu-Server', vcpus: 2, memoryGb: 2, diskGb: 25, page: 'https://ubuntu.com/download/server', mono: 'U', tone: 4 },
-    { id: 'debian', match: /debian/i, os: 'debian', label: 'Debian', sub: 'Stable Linux, with or without a desktop', name: 'Debian', vcpus: 2, memoryGb: 2, diskGb: 32, page: 'https://www.debian.org/download', mono: 'D', tone: 5 },
-    { id: 'fedora', match: /fedora/i, os: 'fedora', label: 'Fedora Workstation', sub: 'Linux with the newest software', name: 'Fedora', vcpus: 2, memoryGb: 4, diskGb: 40, page: 'https://fedoraproject.org/workstation/download', mono: 'F', tone: 1 },
-    { id: 'mint', match: /mint/i, os: 'linux', label: 'Linux Mint', sub: 'Linux that feels familiar after Windows', name: 'Linux-Mint', vcpus: 2, memoryGb: 4, diskGb: 40, page: 'https://linuxmint.com/download.php', mono: 'M', tone: 2 },
-    { id: 'haos', match: /haos|home.?assistant/i, os: 'haos', label: 'Home Assistant OS', sub: 'Home automation, from its disk file', name: 'HomeAssistant', vcpus: 2, memoryGb: 4, page: 'https://www.home-assistant.io/installation/linux', mono: 'H', tone: 3 },
-    { id: 'truenas', match: /truenas/i, os: 'truenas', label: 'TrueNAS SCALE', sub: 'A storage server in a VM', name: 'TrueNAS', vcpus: 2, memoryGb: 8, diskGb: 32, mono: 'T', tone: 5 },
-    { id: 'opnsense', match: /opnsense|pfsense/i, os: 'opnsense', label: 'OPNsense / pfSense', sub: 'Firewall and router', name: 'Firewall', vcpus: 2, memoryGb: 4, diskGb: 32, page: 'https://opnsense.org/download/', mono: 'O', tone: 3 },
+    { id: 'windows', logo: 'microsoft-windows', label: 'Windows 10 or 11', sub: 'Installs itself: choose the ISO, a user name and a password.', mono: 'W', tone: 1 },
+    { id: 'ubuntu', logo: 'ubuntu-linux', match: /ubuntu(?!.*server)/i, os: 'ubuntu', label: 'Ubuntu Desktop', sub: 'Linux with a desktop', name: 'Ubuntu', vcpus: 4, memoryGb: 4, diskGb: 40, page: 'https://ubuntu.com/download/desktop', mono: 'U', tone: 4 },
+    { id: 'ubuntu-server', logo: 'ubuntu-linux', match: /ubuntu.*server/i, os: 'ubuntu', label: 'Ubuntu Server', sub: 'Linux for services, without a desktop', name: 'Ubuntu-Server', vcpus: 2, memoryGb: 2, diskGb: 25, page: 'https://ubuntu.com/download/server', mono: 'U', tone: 4 },
+    { id: 'debian', logo: 'debian-linux', match: /debian/i, os: 'debian', label: 'Debian', sub: 'Stable Linux, with or without a desktop', name: 'Debian', vcpus: 2, memoryGb: 2, diskGb: 32, page: 'https://www.debian.org/download', mono: 'D', tone: 5 },
+    { id: 'fedora', logo: 'fedora', match: /fedora/i, os: 'fedora', label: 'Fedora Workstation', sub: 'Linux with the newest software', name: 'Fedora', vcpus: 2, memoryGb: 4, diskGb: 40, page: 'https://fedoraproject.org/workstation/download', mono: 'F', tone: 1 },
+    { id: 'mint', logo: 'linux-mint', match: /mint/i, os: 'linux', label: 'Linux Mint', sub: 'Linux that feels familiar after Windows', name: 'Linux-Mint', vcpus: 2, memoryGb: 4, diskGb: 40, page: 'https://linuxmint.com/download.php', mono: 'M', tone: 2 },
+    { id: 'haos', logo: 'home-assistant', match: /haos|home.?assistant/i, os: 'haos', label: 'Home Assistant OS', sub: 'Home automation, from its disk file', name: 'HomeAssistant', vcpus: 2, memoryGb: 4, page: 'https://www.home-assistant.io/installation/linux', mono: 'H', tone: 3 },
+    { id: 'truenas', logo: 'truenas-scale', match: /truenas/i, os: 'truenas', label: 'TrueNAS SCALE', sub: 'A storage server in a VM', name: 'TrueNAS', vcpus: 2, memoryGb: 8, diskGb: 32, mono: 'T', tone: 5 },
+    { id: 'opnsense', logo: 'opnsense', match: /opnsense|pfsense/i, os: 'opnsense', label: 'OPNsense / pfSense', sub: 'Firewall and router', name: 'Firewall', vcpus: 2, memoryGb: 4, diskGb: 32, page: 'https://opnsense.org/download/', mono: 'O', tone: 3 },
     { id: 'custom', label: 'Other system', sub: 'Any ISO or disk file. You choose every setting.', mono: '+', tone: 0 },
   ];
   function newVmChooser() {
     const d = $('#vmKind');
     $('#vmKindList').innerHTML = VM_PRESETS.map((p) => `<button type="button" class="vm-kind-card" data-vm-kind="${p.id}">
-        <span class="vm-kind-icon tone-${p.tone}" aria-hidden="true">${esc(p.mono)}</span>
+        <span class="vm-kind-icon tone-${p.tone}${p.logo ? ' logo' : ''}" aria-hidden="true">${p.logo ? `<img src="${VM_LOGO_CDN + p.logo}.svg" alt="" loading="lazy" decoding="async">` : ''}<span>${esc(p.mono)}</span></span>
         <span class="vm-kind-text"><b>${esc(t(p.label))}</b><small>${esc(t(p.sub))}</small></span></button>`).join('');
+    // A logo that can't load leaves its monogram.
+    $$('.vm-kind-icon.logo img', d).forEach((img) => img.addEventListener('error', () => { img.parentElement.classList.remove('logo'); img.remove(); }, { once: true }));
     d.showModal();
     $('[data-vm-kind]', d).focus();
   }
