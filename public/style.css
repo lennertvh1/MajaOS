@@ -3119,6 +3119,9 @@ button.sx-card:hover { background: var(--glass-hover); }
 .win-devs h3 { font-size: 14px; margin: 12px 0 6px; }
 .win-devs .dev-list { max-height: 260px; overflow: auto; }
 .win-pools { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 10px; margin: 4px 0 6px; }
+.win-fetch { border: 1px solid var(--glass-line); border-radius: 12px; padding: 10px 12px; margin: 10px 0; }
+.win-fetch .fld { margin-bottom: 8px; }
+.win-fetch .btn-row { margin: 0; }
 
 /* ---- Jobs in the header: a spinning ring while something runs, the list in a menu under it */
 .jobs-btn { position: relative; }

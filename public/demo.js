@@ -1924,7 +1924,7 @@
   const AUTO_OS = { debian: 'Debian', ubuntu: 'Ubuntu', 'ubuntu-server': 'Ubuntu Server', fedora: 'Fedora', haos: 'Home Assistant OS' };
   function winJob(name) {
     const j = winJobs[name]; if (!j) return null;
-    const ms = Date.now() - j.started;
+    const ms = Date.now() - j.started + (j.own ? AUTO_TIMES.haos.prepare : 0);
     const v = vms.find((x) => x.name === name);
     const kind = j.kind || 'windows';
     const ORDER = kind === 'haos' ? ['prepare', 'boot', 'ready'] : WIN_STEPS;
@@ -1939,8 +1939,8 @@
     if (kind === 'haos' && ms >= TIMES.prepare && v && v.state !== 'RUNNING' && !j.created) { j.created = true; v.state = 'RUNNING'; }
     const off = !j.done && v && v.state === 'SHUTOFF' && kind !== 'haos';
     const total = 520e6;
-    return { vm: name, kind, started: j.started, network: j.network, reports: kind !== 'haos', language: j.language, user: j.user, step, written: kind === 'haos' ? 0 : written, done: j.done || null, steps, quiet: false,
-      ...(kind === 'haos' ? { downloaded: Math.min(total, Math.round(ms / TIMES.prepare * total)), total } : {}),
+    return { vm: name, kind, own: !!j.own, started: j.started, network: j.network, reports: kind !== 'haos', language: j.language, user: j.user, step, written: kind === 'haos' ? 0 : written, done: j.done || null, steps, quiet: false,
+      ...(kind === 'haos' && !j.own ? { downloaded: Math.min(total, Math.round(ms / TIMES.prepare * total)), total } : {}),
       ...(off ? { paused: true, error: 'The VM was turned off before Windows was ready. Start it again: the installation goes on where it was.' } : {}) };
   }
   // Like lib/jobs.js: everything running in the background, finished jobs for an hour.
@@ -2074,6 +2074,11 @@
   const vmUnpacked = (n) => /\.zip$/i.test(n) ? n.replace(/\.zip$/i, '') : n.replace(/\.(xz|gz)$/i, '');
   const vmExists = (n) => vmIsos.concat(vmImages).some((f) => f.name === n);
   function vmAdd(name, size) { (VM_ISO.test(name) ? vmIsos : vmImages).push({ name, size }); }
+  // Like linuxinstall.ubuntuVersions: the supported versions with their ISOs.
+  const ubIso = (series, ver, kind) => ({ name: 'ubuntu-' + ver + '-' + (kind === 'server' ? 'live-server' : 'desktop') + '-amd64.iso', url: 'https://releases.ubuntu.com/' + series + '/ubuntu-' + ver + '-' + (kind === 'server' ? 'live-server' : 'desktop') + '-amd64.iso' });
+  const UBUNTU_DEMO = [['26.04', '26.04.1', 'resolute', 'Resolute Raccoon', true], ['25.10', '25.10', 'questing', 'Questing Quokka', false],
+    ['24.04', '24.04.3', 'noble', 'Noble Numbat', true], ['22.04', '22.04.5', 'jammy', 'Jammy Jellyfish', true]].map(([series, version, codename, name, lts]) =>
+    ({ series, version, codename, name, lts, desktop: ubIso(series, version, 'desktop'), server: ubIso(series, version, 'server') }));
   function vmJob(fields) {
     const id = Math.random().toString(16).slice(2, 14).padEnd(12, '0');
     vmJobs[id] = { id, state: 'running', bytes: 0, total: null, error: null, started: Date.now(), ...fields };
@@ -3603,6 +3608,7 @@
     if (path === '/api/vm-options') return vmOptions();
     if (path === '/api/jobs') return demoJobs();
     if (path.startsWith('/api/jobs/history')) return demoHistory(path);
+    if (path === '/api/vm-media/ubuntu') { await wait(rnd(300, 700)); return { versions: copy(UBUNTU_DEMO) }; }
     if (path === '/api/vm-media/jobs') return { jobs: Object.keys(vmJobs).map(vmJobOut) };
     if (/^\/api\/vm-media\/jobs\/[0-9a-f]{12}$/.test(path)) return vmJobOut(path.split('/').pop());
     if (path.startsWith('/api/folders')) {
@@ -4059,6 +4065,14 @@
     }
     m = path.match(/^\/api\/store\/apps\/([0-9a-f]{12})\/install$/);
     if (m) { const a = store.find((x) => x.id === m[1]); if (!a) throw err('This app is not (or no longer) in the catalogue.', 404); return storeInstall(a, body); }
+    if (path === '/api/vm-media/ubuntu') {
+      const v = UBUNTU_DEMO.find((x) => x.version === String(body.version || '') || x.series === String(body.version || ''));
+      if (!v) throw err('Ubuntu ' + body.version + ' isn\'t a version MajaOS can download. Choose another version.');
+      const iso = body.flavor === 'server' ? v.server : v.desktop;
+      if (!iso) throw err('Ubuntu ' + v.version + ' has no ' + (body.flavor === 'server' ? 'server' : 'desktop') + ' ISO. Choose another version.');
+      if (vmExists(iso.name)) return { name: iso.name, exists: true };
+      return vmJobOut(vmJob({ kind: 'download', url: iso.url, file: iso.name, name: iso.name, size: body.flavor === 'server' ? 3.1e9 : 6.0e9 }));
+    }
     if (path === '/api/vm-media/download') {
       let url;
       try { url = new URL(String(body.url || '').trim()); } catch (e) { url = null; }
@@ -4095,13 +4109,19 @@
         if (!new RegExp(fam, 'i').test(iso)) throw err('This ISO is not an installation disc of ' + label + '. Choose the ISO of ' + label + '.');
         if (fam === 'fedora' && /live|workstation/i.test(iso)) throw err('The Fedora Workstation Live ISO can\'t install by itself. Use the Fedora Everything (netinstall) or Server ISO: MajaOS installs the desktop from there when you choose Desktop.');
       }
+      if (sys === 'haos' && body.source) {
+        const f = opts.images.find((x) => x.name === String(body.source));
+        if (!f) throw err('The image ' + body.source + ' isn\'t in the ISO folder. Choose another image.');
+        if (f.usedBy) throw err('The image ' + body.source + ' is the disk of the VM ' + f.usedBy + '. Choose another image.', 409);
+      }
       await wait(1200);
       const haos = sys === 'haos';
       vms.push({ name, state: haos ? 'SHUTOFF' : 'RUNNING', vcpus: body.vcpus, memory: Math.round(body.memoryGb * 1024) * 1048576, diskGb: haos ? 32 : body.diskGb,
         autostart: haos ? body.autostart !== false : false, delay: 0, description: '', webui: haos ? 'http://[IP]:8123' : '', os: sys, base: [20, 60], ram: [0.2, 0.4] });
       vmHw[name] = { nics: [nic(ntype, nsrc, 'virtio', '52:54:00:' + [0, 0, 0].map(() => Math.floor(rnd(16, 255)).toString(16)).join(':'))],
         extra: [], cdrom: null, boot: haos ? 'disk' : 'cdrom', hostdevs: devs, cpuPins: [], firmware: 'uefi', secureBoot: false, tpm: false };
-      winJobs[name] = { kind: sys, started: Date.now(), network: ntype + ':' + nsrc, user };
+      winJobs[name] = { kind: sys, started: Date.now(), network: ntype + ':' + nsrc, user, own: haos && !!body.source };
+      if (haos && body.source) return { name, version: null, downloading: false };
       return haos ? { name, version: '16.3', downloading: true } : { name, disk: (pool === opts.vmPool ? sp.vms : '/' + pool + '/vms') + '/' + slug(name) + '/' + slug(name) + '.qcow2', reports: true };
     }
     if (path === '/api/vm-install') {

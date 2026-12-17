@@ -523,6 +523,13 @@ async function handleApi(req, res, url) {
     req.audit = { target: String(body.url || '').slice(0, 300) };
     return sendJson(res, 200, await vmmedia.download(body));
   }
+  // Ubuntu's ISOs to download, per version (lib/linuxinstall.js).
+  if (p === '/api/vm-media/ubuntu' && method === 'GET') return sendJson(res, 200, await linuxinstall.ubuntuVersions());
+  if (p === '/api/vm-media/ubuntu' && method === 'POST') {
+    const body = await readBody(req);
+    req.audit = { target: 'Ubuntu ' + String(body.version || '') };
+    return sendJson(res, 200, await linuxinstall.downloadUbuntu(body));
+  }
   if (p === '/api/vm-media/jobs' && method === 'GET') return sendJson(res, 200, vmmedia.listJobs());
   if ((m = p.match(/^\/api\/vm-media\/jobs\/([0-9a-f]{12})$/))) {
     if (method === 'GET') return sendJson(res, 200, vmmedia.getJob(m[1]));

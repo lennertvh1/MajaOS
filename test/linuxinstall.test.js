@@ -65,3 +65,39 @@ test('linuxinstall: the Home Assistant OS image for VMs is found in a release', 
   assert.deepEqual(L.haosAsset(r), { name: 'haos_ova-16.3.qcow2.xz', url: r.assets[1].browser_download_url, version: '16.3' });
   assert.equal(L.haosAsset({ assets: [] }), null);
 });
+
+test('Ubuntu versions from meta-release and SHA256SUMS', () => {
+  const meta = `Dist: jammy
+Name: Jammy Jellyfish
+Version: 22.04.5 LTS
+Date: Thu, 21 April 2022 22:04:00 UTC
+Supported: 1
+Description: This is the 22.04 release
+Release-File: http://archive.ubuntu.com/ubuntu/dists/jammy-updates/Release
+
+Dist: mantic
+Name: Mantic Minotaur
+Version: 23.10
+Supported: 0
+
+Dist: noble
+Name: Noble Numbat
+Version: 24.04.3 LTS
+Supported: 1
+
+Dist: questing
+Name: Questing Quokka
+Version: 25.10
+Supported: 1
+`;
+  const list = L.parseMetaRelease(meta);
+  assert.deepEqual(list.map((v) => v.series), ['25.10', '24.04', '22.04']);
+  assert.deepEqual(list[1], { codename: 'noble', name: 'Noble Numbat', series: '24.04', version: '24.04.3', lts: true });
+  assert.equal(list[0].lts, false);
+  const sums = L.parseSums(`${'a'.repeat(64)} *ubuntu-24.04.3-desktop-amd64.iso
+${'b'.repeat(64)} *ubuntu-24.04.3-live-server-amd64.iso
+${'c'.repeat(64)} *ubuntu-24.04.3-live-server-arm64.iso
+`);
+  assert.deepEqual(sums, { desktop: 'ubuntu-24.04.3-desktop-amd64.iso', server: 'ubuntu-24.04.3-live-server-amd64.iso' });
+  assert.deepEqual(L.parseSums(''), { desktop: null, server: null });
+});

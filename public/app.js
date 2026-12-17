@@ -6248,9 +6248,9 @@
   const AUTO_INSTALL = {
     windows: { label: 'Windows', name: 'Windows-11', vcpus: 4, mem: 8, disk: 80, min: [2, 4, 64], match: /win/i,
       page: 'https://www.microsoft.com/software-download/windows11', pageText: 'microsoft.com/software-download/windows11' },
-    ubuntu: { label: 'Ubuntu Desktop', name: 'Ubuntu', vcpus: 4, mem: 4, disk: 40, min: [2, 4, 25], match: /ubuntu(?!.*server)/i, profile: 'desktop',
+    ubuntu: { label: 'Ubuntu Desktop', name: 'Ubuntu', vcpus: 4, mem: 4, disk: 40, min: [2, 4, 25], match: /ubuntu(?!.*server)/i, profile: 'desktop', fetch: 'desktop',
       page: 'https://ubuntu.com/download/desktop', pageText: 'ubuntu.com/download/desktop' },
-    'ubuntu-server': { label: 'Ubuntu Server', name: 'Ubuntu-Server', vcpus: 2, mem: 2, disk: 25, min: [2, 2, 15], match: /ubuntu.*server/i, profile: 'server',
+    'ubuntu-server': { label: 'Ubuntu Server', name: 'Ubuntu-Server', vcpus: 2, mem: 2, disk: 25, min: [2, 2, 15], match: /ubuntu.*server/i, profile: 'server', fetch: 'server',
       page: 'https://ubuntu.com/download/server', pageText: 'ubuntu.com/download/server' },
     debian: { label: 'Debian', name: 'Debian', vcpus: 2, mem: 4, disk: 32, min: { desktop: [2, 2, 20], server: [1, 1, 10] }, match: /debian/i, profiles: true,
       page: 'https://www.debian.org/download', pageText: 'debian.org/download' },
@@ -6275,7 +6275,7 @@
     const taken = (n) => (S.vms || []).some((v) => v.name.toLowerCase() === n.trim().toLowerCase());
     let free = A.name; for (let i = 2; taken(free); i++) free = A.name + '-' + i;
     const st = { step: 0, source: (matching()[0] || (isWin ? opts.isos[0] : null) || {}).name || '', name: free, user: '', password: '', repeat: '', edition: 'pro',
-      profile: A.profile || 'desktop', autostart: true,
+      profile: A.profile || 'desktop', autostart: true, haSrc: 'download', image: '',
       locale: winLocaleGuess(), network: opts.network, vcpus: Math.min(A.vcpus, opts.maxVcpus), memoryGb: Math.min(A.mem, Math.floor(opts.maxMemory / 1073741824 / 2) || 4), diskGb: A.disk || 0,
       pool: opts.vmPool || ((opts.pools || [])[0] || {}).name || '', devs: new Set() };
     const mins = () => (Array.isArray(A.min) ? A.min : A.min[st.profile]);
@@ -6284,7 +6284,69 @@
       return d ? t('{os} needs at least {cpus} vCPUs, {mem} GB memory and a disk of {disk} GB.', { os: A.label, cpus: c, mem: m, disk: d })
         : t('{os} needs at least {cpus} vCPUs and {mem} GB memory.', { os: A.label, cpus: c, mem: m });
     };
-    let upload = null; // {name, percent, abort}
+    let upload = null; // {name, percent, detail, abort (an upload) or id (a job on the server)}
+    const ub = { open: false, loading: false, error: '', versions: null, version: '' }; // Ubuntu's ISOs to download
+    const haImages = () => opts.images.filter((f) => !f.usedBy).sort((a, b) => (/haos/i.test(b.name) - /haos/i.test(a.name)) || a.name.localeCompare(b.name));
+    if (isHa) st.image = (haImages()[0] || {}).name || '';
+    const jobHtml = () => (upload ? `<div class="deb-job" role="status"><p class="small"><b>${esc(upload.label)}</b>${upload.percent != null ? ` <span class="muted" data-job-pct>${upload.percent}%</span>` : ''}
+      ${upload.detail ? ` · <span class="muted" data-job-detail>${esc(upload.detail)}</span>` : ''}</p>
+      <div class="bar${upload.percent == null ? ' busy' : ''}"><span style="width:${upload.percent == null ? '' : upload.percent + '%'}"></span></div>
+      <button class="btn sm" type="button" data-win-stop>${t('Stop')}</button></div>` : '');
+    const paintUpload = () => {
+      const box = $('.deb-job', body); if (!box || !upload) return draw();
+      const bar = $('.bar', box); bar.classList.toggle('busy', upload.percent == null); $('span', bar).style.width = upload.percent == null ? '' : upload.percent + '%';
+      const pct = $('[data-job-pct]', box), det = $('[data-job-detail]', box);
+      if (pct && upload.percent != null) pct.textContent = upload.percent + '%'; else if (upload.percent != null) return draw();
+      if (det) det.textContent = upload.detail || '';
+    };
+    const sizeText = (done, total) => (total ? t('{done} of {total}', { done: bytes(done), total: bytes(total) }) : bytes(done || 0));
+    // A file arrived in the ISO folder: read the folder again and choose it.
+    const arrived = async (name) => {
+      upload = null;
+      opts = await vmOptions().catch(() => opts);
+      if (isHa) { st.haSrc = 'own'; st.image = name; } else st.source = name;
+      ub.open = false;
+      if ($('#winForm')) draw();
+      toast(t('Ready: {name}', { name }));
+    };
+    // Follow a download or unpacking on the server until it is done.
+    const followJob = async (id) => {
+      let j;
+      try { j = await api.get('/api/vm-media/jobs/' + id); }
+      catch (e) { upload = null; if ($('#winForm')) draw(); toast(e.message, true); return; }
+      if (!upload || upload.id !== id || !$('#winForm')) return;
+      if (j.running) {
+        upload.label = j.phase === 'unpack' ? t('Unpacking {name}…', { name: j.name }) : t('Downloading {name}…', { name: j.name || t('the file') });
+        upload.percent = j.percent; upload.detail = j.phase === 'unpack' ? '' : sizeText(j.bytes, j.total);
+        paintUpload(); setTimeout(() => followJob(id), 1000); return;
+      }
+      if (j.state === 'done') return arrived(j.name);
+      upload = null; draw();
+      if (j.state === 'failed') toast(tr(j.error) || t('Failed.'), true);
+    };
+    const loadUbuntu = async () => {
+      ub.open = true; ub.loading = true; ub.error = ''; draw();
+      try {
+        const r = await api.get('/api/vm-media/ubuntu');
+        ub.versions = r.versions.filter((v) => v[A.fetch]);
+        ub.version = (ub.versions.find((v) => v.lts) || ub.versions[0] || {}).version || '';
+      } catch (e) { ub.error = e.message; }
+      ub.loading = false; if ($('#winForm')) { keep(); draw(); }
+    };
+    const ubuntuHtml = () => {
+      if (!A.fetch) return '';
+      if (!ub.open) return '';
+      if (ub.loading) return `<div class="win-fetch"><p class="muted small">${t('Looking for the Ubuntu versions…')}</p></div>`;
+      if (ub.error) return `<div class="win-fetch"><p class="small temp-bad">${esc(tr(ub.error))}</p><div class="btn-row"><button class="btn sm" type="button" data-win-fetch>${t('Try again')}</button>
+        <button class="btn sm" type="button" data-win-fetch-close>${t('Close')}</button></div></div>`;
+      const vs = ub.versions || [];
+      if (!vs.length) return `<div class="win-fetch"><p class="muted small">${t('No Ubuntu version can be downloaded now.')}</p></div>`;
+      return `<div class="win-fetch"><label class="fld"><span>${t('Version')} ${hint(t('LTS versions get updates for 5 years. The others get 9 months and are newer.'))}</span>
+          <select class="field" data-win-ubver>${vs.map((v) => `<option value="${esc(v.version)}"${v.version === ub.version ? ' selected' : ''}>${esc('Ubuntu ' + v.version + (v.lts ? ' LTS' : '') + ' (' + v.name + ')')}</option>`).join('')}</select>
+          <small>${esc(t('The file: {name}', { name: ((vs.find((v) => v.version === ub.version) || vs[0])[A.fetch] || {}).name || '' }))}</small></label>
+        <div class="btn-row"><button class="btn sm primary" type="button" data-win-ubget>${t('Download')}</button>
+          <button class="btn sm" type="button" data-win-fetch-close>${t('Cancel')}</button></div></div>`;
+    };
     const OUT = () => [isHa ? t('Home Assistant OS') : isWin ? t('Windows disc') : t('Installation disc'), isHa ? t('Name') : t('Account'),
       t('CPU and memory'), t('Storage'), t('USB and PCIe'), t('Network'), t('Check')];
     const LAST = 6;
@@ -6292,7 +6354,9 @@
     const body = $('#winBody');
     const keep = () => {
       const f = $('#winForm'); if (!f) return;
-      for (const k of ['source', 'name', 'user', 'password', 'repeat', 'locale', 'network', 'pool']) if (f.elements[k]) st[k] = f.elements[k].value;
+      for (const k of ['source', 'name', 'user', 'password', 'repeat', 'locale', 'network', 'pool', 'image']) if (f.elements[k]) st[k] = f.elements[k].value;
+      const ha = f.querySelector('input[name="haSrc"]:checked'); if (ha) st.haSrc = ha.value;
+      const uv = f.querySelector('[data-win-ubver]'); if (uv) ub.version = uv.value;
       for (const k of ['vcpus', 'memoryGb', 'diskGb']) if (f.elements[k]) st[k] = Number(f.elements[k].value);
       if (f.elements.autostart) st.autostart = f.elements.autostart.checked;
     };
@@ -6300,9 +6364,23 @@
       `<button type="button" role="radio" aria-checked="${v === value}" data-win-${name}="${v}">${esc(label)}</button>`).join('')}</div>`;
     const pageHtml = () => {
       if (st.step === 0 && isHa) {
-        return `<h3 class="wz-q">${t('Home Assistant OS, ready to use')}</h3>
-          <p class="muted small">${t('MajaOS downloads the newest Home Assistant OS for VMs from GitHub and makes the VM with it. There is nothing to install: when it has started, you set up Home Assistant in its own web page.')}</p>
-          <p class="muted small">${t('Already have the image? Choose Install it yourself and pick the file.')} <button type="button" class="link-btn" data-win-manual>${t('Install it yourself')}</button></p>`;
+        const imgs = haImages();
+        return `<h3 class="wz-q">${t('Which Home Assistant OS do you want to use?')}</h3>
+          <p class="muted small">${t('There is nothing to install: when the VM has started, you set up Home Assistant in its own web page.')}</p>
+          <div class="win-pools">
+            <label class="choice-card"><input type="radio" name="haSrc" value="download"${st.haSrc === 'download' ? ' checked' : ''}>
+              <span><b>${t('Download the newest version')}</b><span class="muted small">${t('MajaOS downloads the image for VMs from GitHub (about 500 MB).')}</span></span></label>
+            <label class="choice-card"><input type="radio" name="haSrc" value="own"${st.haSrc === 'own' ? ' checked' : ''}>
+              <span><b>${t('Use my own image')}</b><span class="muted small">${t('A .qcow2 image you downloaded yourself, for example an older version.')}</span></span></label>
+          </div>
+          ${st.haSrc === 'own' ? `${imgs.length ? `<label class="fld"><span>${t('Image')}</span><select class="field" name="image">${imgs.map((f) =>
+            `<option value="${esc(f.name)}"${f.name === st.image ? ' selected' : ''}>${esc(f.name)} (${bytes(f.size)})</option>`).join('')}</select></label>`
+            : `<p class="muted small">${t('There are no disk images in {dir} yet.', { dir: esc(opts.isoDir) })}</p>`}
+            <p class="muted small">${t('Get the KVM image (haos_ova-….qcow2.xz) from the Home Assistant OS releases. MajaOS unpacks it for you.')}
+              <a href="https://github.com/home-assistant/operating-system/releases" target="_blank" rel="noopener">github.com/home-assistant/operating-system/releases</a></p>
+            <div class="btn-row"><button class="btn sm" type="button" data-win-upload${upload || opts.isoDirMissing ? ' disabled' : ''}>${t('Upload…')}</button>
+              <input type="file" data-win-file hidden accept=".qcow2,.img,.raw,.xz,.gz,.zip"></div>
+            ${jobHtml()}` : ''}`;
       }
       if (st.step === 0) {
         const list = opts.isos;
@@ -6315,10 +6393,10 @@
             `<option value="${esc(f.name)}"${f.name === st.source ? ' selected' : ''}>${esc(f.name)} (${bytes(f.size)})</option>`).join('')}</select></label>`
             : `<p class="muted small">${t('There are no ISO files in {dir} yet.', { dir: esc(opts.isoDir) })}</p>`}
           <div class="btn-row"><button class="btn sm" type="button" data-win-upload${upload || opts.isoDirMissing ? ' disabled' : ''}>${t('Upload…')}</button>
+            ${A.fetch ? `<button class="btn sm" type="button" data-win-fetch${upload || ub.open || opts.isoDirMissing ? ' disabled' : ''}>${t('Download from Ubuntu…')}</button>` : ''}
             <input type="file" data-win-file hidden accept=".iso">
             ${isWin ? '' : `<button type="button" class="link-btn" data-win-manual>${t('Install it yourself')}</button>`}</div>
-          ${upload ? `<div class="deb-job" role="status"><p class="small"><b>${esc(t('Uploading {name}…', { name: upload.name }))}</b> <span class="muted">${upload.percent}%</span></p>
-            <div class="bar"><span style="width:${upload.percent}%"></span></div><button class="btn sm" type="button" data-win-stop>${t('Stop')}</button></div>` : ''}`;
+          ${ubuntuHtml()}${jobHtml()}`;
       }
       if (st.step === 1 && isHa) {
         return `<h3 class="wz-q">${t('What is the VM called?')}</h3>
@@ -6395,14 +6473,15 @@
       const size = isHa ? t('{cpus} vCPUs · {mem} GB memory', { cpus: st.vcpus, mem: st.memoryGb })
         : t('{cpus} vCPUs · {mem} GB memory · {disk} GB disk', { cpus: st.vcpus, mem: st.memoryGb, disk: st.diskGb });
       return `<h3 class="wz-q">${t('Ready to install')}</h3>
-        <dl class="facts wz-review">${isHa ? row(t('System'), t('The newest Home Assistant OS')) : row(isWin ? t('Windows disc') : t('Installation disc'), st.source)}${row(t('Name of the VM'), st.name)}
+        <dl class="facts wz-review">${isHa ? row(t('System'), st.haSrc === 'own' ? st.image : t('The newest Home Assistant OS')) : row(isWin ? t('Windows disc') : t('Installation disc'), st.source)}${row(t('Name of the VM'), st.name)}
           ${isHa ? '' : row(t('User name'), st.user)}${isWin && !st.password ? row(t('Password'), t('No password: Windows signs in by itself')) : ''}
           ${isWin ? row(t('Edition'), st.edition === 'home' ? 'Windows Home' : 'Windows Pro') : A.profiles ? row(t('Kind'), st.profile === 'server' ? t('Server') : t('Desktop')) : ''}
           ${isHa ? '' : row(t('Keyboard and region'), (WIN_LOCALES.find(([v]) => v === st.locale) || [, st.locale])[1])}
           ${row(t('Network'), net)}${row(t('Size'), size)}
           ${st.pool ? row(t('Pool for the disk'), st.pool) : ''}${st.devs.size ? row(t('Devices'), [...st.devs].map(devName).join(', ')) : ''}</dl>
         <p class="muted small">${isWin ? t('The VM installs Windows by itself and restarts a few times. That takes 15 to 40 minutes. You can close this window: the VM shows how far it is.')
-          : isHa ? t('MajaOS downloads Home Assistant OS (about 500 MB) and starts the VM. Then open its web page to set up Home Assistant.')
+          : isHa ? (st.haSrc === 'own' ? t('MajaOS makes the VM with this image and starts it. Then open its web page to set up Home Assistant.')
+            : t('MajaOS downloads Home Assistant OS (about 500 MB) and starts the VM. Then open its web page to set up Home Assistant.'))
             : t('The VM installs {os} by itself and restarts once. That takes 10 to 30 minutes, depending on your internet connection. You can close this window: the VM shows how far it is.', { os: A.label })}</p>`;
     };
     const draw = () => {
@@ -6410,10 +6489,11 @@
       body.innerHTML = `<form class="wz" id="winForm" novalidate>${wzSteps(OUT(), st.step)}<div class="wz-body">${pageHtml()}</div>
         <p class="form-error" role="alert"></p>
         <div class="btn-row">${st.step ? `<button class="btn" type="button" data-win-back>${t('Back')}</button>` : `<button class="btn" type="button" data-close>${t('Cancel')}</button>`}
-          <button class="btn primary" type="submit"${st.step === 0 && !isHa && (!opts.isos.length || upload) ? ' disabled' : ''}>${last ? title : t('Next')}</button></div></form>`;
+          <button class="btn primary" type="submit"${st.step === 0 && (upload || (!isHa && !opts.isos.length)) ? ' disabled' : ''}>${last ? title : t('Next')}</button></div></form>`;
     };
     const problem = () => {
       if (st.step === 0 && !isHa && !st.source) return isWin ? t('Choose the Windows ISO.') : t('Choose the installation ISO.');
+      if (st.step === 0 && isHa && st.haSrc === 'own' && !st.image) return t('Choose the image of Home Assistant OS, or upload it.');
       if (st.step === 1) {
         if (!st.name.trim()) return t('Fill in a name for the VM.');
         if (!/^[A-Za-z0-9][A-Za-z0-9._()-]{0,62}$/.test(st.name.trim())) return t('Choose a name of 1 to 63 characters without spaces: letters, digits and . _ - ( ).');
@@ -6434,22 +6514,39 @@
     body.addEventListener('change', (e) => {
       if (e.target.matches('[data-dev]')) { if (e.target.checked) st.devs.add(e.target.dataset.dev); else st.devs.delete(e.target.dataset.dev); return; }
       if (e.target.matches('[data-win-show]')) { $$('input[name="password"],input[name="repeat"]', body).forEach((i) => { i.type = e.target.checked ? 'text' : 'password'; }); return; }
+      if (e.target.name === 'haSrc' || e.target.matches('[data-win-ubver]')) { keep(); draw(); return; }
       if (!e.target.matches('[data-win-file]')) return;
       const file = e.target.files[0]; e.target.value = ''; if (!file) return;
       keep();
       const ctl = new AbortController();
-      upload = { name: file.name, percent: 0, abort: ctl }; draw();
+      upload = { label: t('Uploading {name}…', { name: file.name }), percent: 0, detail: sizeText(0, file.size), abort: ctl }; draw();
       api.upload('/api/vm-media/upload?name=' + encodeURIComponent(file.name), file, { signal: ctl.signal, onProgress: (sent, total) => {
         if (!upload || upload.abort !== ctl) return;
-        upload.percent = total ? Math.min(99, Math.floor(sent / total * 100)) : 0;
-        const bar = $('.deb-job', body); if (bar) { $('.bar span', bar).style.width = upload.percent + '%'; $('.muted', bar).textContent = upload.percent + '%'; }
-      } }).then(async (r) => {
-        upload = null; opts = await vmOptions().catch(() => opts); st.source = r.name || file.name; if ($('#winForm')) draw();
+        upload.percent = total ? Math.min(99, Math.floor(sent / total * 100)) : 0; upload.detail = sizeText(sent, total); paintUpload();
+      } }).then((r) => {
+        if (r.job) { upload = { id: r.job.id, label: t('Unpacking {name}…', { name: r.job.name }), percent: null }; draw(); followJob(r.job.id); return; }
+        arrived(r.name || file.name);
       }, (ex) => { upload = null; if ($('#winForm')) draw(); if (ex.status !== 499) toast(ex.message, true); });
     });
     body.addEventListener('click', (e) => {
       if (e.target.closest('[data-win-upload]')) return $('[data-win-file]', body).click();
-      if (e.target.closest('[data-win-stop]')) { if (upload) upload.abort.abort(); return; }
+      if (e.target.closest('[data-win-stop]')) {
+        if (!upload) return;
+        if (upload.abort) upload.abort.abort();
+        else if (upload.id) { api.del('/api/vm-media/jobs/' + upload.id).catch(() => {}); upload = null; keep(); draw(); }
+        return;
+      }
+      if (e.target.closest('[data-win-fetch]')) { keep(); loadUbuntu(); return; }
+      if (e.target.closest('[data-win-fetch-close]')) { keep(); ub.open = false; draw(); return; }
+      if (e.target.closest('[data-win-ubget]')) {
+        keep();
+        const b = e.target.closest('[data-win-ubget]'); b.disabled = true;
+        api.post('/api/vm-media/ubuntu', { version: ub.version, flavor: A.fetch }).then((r) => {
+          if (r.exists) { arrived(r.name); return; }
+          ub.open = false; upload = { id: r.id, label: t('Downloading {name}…', { name: r.name || t('the file') }), percent: null, detail: '' }; draw(); followJob(r.id);
+        }, (ex) => { b.disabled = false; toast(ex.message, true); });
+        return;
+      }
       if (e.target.closest('[data-win-manual]')) { vmCreateWindow(VM_PRESETS.find((p) => p.id === kind) || null); return; }
       const ed = e.target.closest('[data-win-edition]');
       if (ed) { keep(); st.edition = ed.dataset.winEdition; draw(); return; }
@@ -6467,7 +6564,7 @@
       btn.disabled = true; btn.textContent = t('Creating the VM…'); err.textContent = '';
       const common = { name: st.name.trim(), network: st.network, vcpus: st.vcpus, memoryGb: st.memoryGb, pool: st.pool || null, hostdevs: [...st.devs] };
       try {
-        if (isHa) await api.post('/api/vm-install', { ...common, os: 'haos', autostart: st.autostart });
+        if (isHa) await api.post('/api/vm-install', { ...common, os: 'haos', autostart: st.autostart, source: st.haSrc === 'own' ? st.image : undefined });
         else if (isWin) {
           await api.post('/api/vm-install', { ...common, source: st.source, user: st.user.trim(), password: st.password, edition: st.edition,
             locale: st.locale, diskGb: st.diskGb });
@@ -6502,7 +6599,7 @@
           ${j.done ? `<p class="notice ok"><span>${esc(ready)}</span></p>` : ''}
           ${j.error ? `<p class="notice ${j.paused ? 'warn' : 'bad'}"><span>${esc(tr(j.error))}</span></p>` : ''}
           <ol class="win-step-list">${j.steps.map((s) => `<li class="${s.state}"><span class="win-dot" aria-hidden="true">${icon[s.state] || ''}</span>
-            <span class="win-step-text"><b>${esc(t(stepText(kind, s.id)))}</b>
+            <span class="win-step-text"><b>${esc(t(isHa && j.own && s.id === 'prepare' ? 'Preparing the image' : stepText(kind, s.id)))}</b>
             ${isHa && s.id === 'prepare' && s.state === 'running' && j.total ? `<span class="muted small">${esc(t('{done} of {total}', { done: bytes(j.downloaded || 0), total: bytes(j.total) }))}</span>` : ''}
             ${s.id === 'copy' && (s.state === 'running' || s.state === 'done') && j.written ? `<span class="muted small">${esc(t('{size} written to the disk', { size: bytes(j.written) }))}</span>` : ''}
             ${s.state === 'running' ? `<span class="muted small">${esc(t('For {time}', { time: ago(s.at) || '0 min' }))}</span>` : ''}</span></li>`).join('')}</ol>
