@@ -1002,6 +1002,19 @@ select.field { padding-right: 8px; }
 #askInput { flex: none; }
 #askInput[hidden] { display: none; }
 .ask .win-body { padding: 22px 22px 18px; display: flex; flex-direction: column; gap: 18px; }
+.ask.vm-kind { width: min(460px, calc(100vw - 32px)); }
+.vm-kind-list { display: grid; gap: 10px; }
+.vm-kind-card { display: flex; gap: 14px; align-items: center; width: 100%; padding: 14px 16px; border-radius: 14px; border: 1px solid var(--glass-line);
+  background: var(--glass); color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.vm-kind-card:hover { background: var(--glass-hover); border-color: var(--accent); }
+.vm-kind-card:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.vm-kind-icon { flex: none; display: grid; place-items: center; width: 46px; height: 46px; border-radius: 12px; background: var(--track); color: var(--text); }
+.vm-kind-icon.win { background: var(--accent); color: var(--accent-ink); }
+.vm-kind-icon svg { width: 26px; height: 26px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.vm-kind-icon.win circle { fill: currentColor; stroke: none; }
+.vm-kind-text { display: grid; gap: 3px; min-width: 0; }
+.vm-kind-text b { font-size: 15px; font-weight: 600; }
+.vm-kind-text small { font-size: 13px; color: var(--muted); line-height: 1.4; }
 .ask p { font-size: 16px; font-weight: 500; }
 .ask-row { justify-content: flex-end; }
 @media (max-width: 560px) { .ask { margin: auto; border-radius: 22px; } }

@@ -4052,4 +4052,9 @@ window.TB_LANG.nl = {
   "{name} has no address yet. Start the VM and wait until Windows is on the network.": "{name} heeft nog geen adres. Start de VM en wacht tot Windows op het netwerk zit.",
   "Downloaded {file}. Open it with Remote Desktop (Windows App on a Mac).": "{file} gedownload. Open het met Extern bureaublad (de Windows App op een Mac).",
   "With Pro, MajaOS turns on Remote Desktop, so you can work in the VM from another computer with an RDP file. Home can't be reached that way. Remote Desktop also needs a password on the account.": "Met Pro zet MajaOS Extern bureaublad aan, zodat je vanaf een andere computer met een RDP-bestand in de VM kan werken. Met Home kan dat niet. Extern bureaublad werkt ook alleen als het account een wachtwoord heeft.",
+  "What do you want to install?": "Wat wil je installeren?",
+  "Windows": "Windows",
+  "Windows 10 or 11 installs itself. Choose the ISO, a user name and a password.": "Windows 10 of 11 installeert zichzelf. Kies de ISO, een gebruikersnaam en een wachtwoord.",
+  "Custom": "Zelf instellen",
+  "Linux, Home Assistant OS or any other system, from an ISO or an existing disk. You choose every setting.": "Linux, Home Assistant OS of een ander systeem, van een ISO of een bestaande schijf. Je kiest alle instellingen zelf.",
 };

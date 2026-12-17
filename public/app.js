@@ -6194,8 +6194,20 @@
     $$('#vmFilters button').forEach((x) => x.setAttribute('aria-checked', String(x === b)));
     renderVmPage();
   });
-  $('#vmNew').addEventListener('click', () => vmCreateWindow());
-  $('#vmWinNew').addEventListener('click', () => winInstallWindow());
+  // New VM: first the choice between the automatic Windows installation and a VM set up by hand.
+  function newVmChooser() {
+    const d = $('#vmKind');
+    d.showModal();
+    $('[data-vm-kind]', d).focus();
+  }
+  $('#vmKind').addEventListener('click', (e) => {
+    const d = $('#vmKind');
+    if (e.target === d || e.target.closest('#vmKindNo')) { d.close(); return; }
+    const b = e.target.closest('[data-vm-kind]'); if (!b) return;
+    d.close();
+    if (b.dataset.vmKind === 'windows') winInstallWindow(); else vmCreateWindow();
+  });
+  $('#vmNew').addEventListener('click', newVmChooser);
 
   /* ---- Windows, installed automatically (lib/wininstall.js): a small wizard, then the steps the VM goes through */
   const WIN_LOCALES = [['nl-BE', 'Nederlands (België)'], ['fr-BE', 'Français (Belgique)'], ['nl-NL', 'Nederlands (Nederland)'], ['fr-FR', 'Français (France)'],
