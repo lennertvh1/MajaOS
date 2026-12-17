@@ -4072,9 +4072,11 @@ window.TB_LANG.nl = {
   "Other system": "Ander systeem",
   "Any ISO or disk file. You choose every setting.": "Eender welke ISO of schijf. Je kiest alle instellingen zelf.",
   "Download page of {os}": "Downloadpagina van {os}",
-  "Other VMs": "Andere VM's",
   "Free": "Vrij",
   "of {size}": "van {size}",
   "More than is free now. The VM may not start, or the server gets slow when it swaps.": "Meer dan nu vrij is. De VM start misschien niet, of de server wordt traag omdat hij moet swappen.",
   "Your server has {n} threads. VMs share them, so together they may have more vCPUs.": "Je server heeft {n} threads. VM's delen ze, dus samen mogen ze meer vCPU's hebben.",
+  "VMs that are off": "VM's die uit staan",
+  "Free now": "Nu vrij",
+  "Fits now, but not when the VMs that are off start too.": "Past nu, maar niet meer als de VM's die uit staan ook starten.",
 };

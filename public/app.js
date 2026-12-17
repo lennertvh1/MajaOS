@@ -6475,16 +6475,21 @@
      One input listener for all of them (wireResSliders); the range input carries the form field's name. */
   function memParts(opts, self) {
     const u = opts.memoryUse, total = (u && u.total) || opts.maxMemory;
-    if (!u) return { total, parts: [], free: total };
+    if (!u) return { total, parts: [], free: total, freeAll: total };
     const vms = (u.vms || []).filter((v) => v.name !== self).reduce((s, v) => s + v.memory, 0);
-    const parts = [['sys', t('System'), u.system], ['apps', t('Apps'), u.apps], ['vms', t('Other VMs'), vms]].filter((p) => p[2] > 0);
-    return { total, parts, free: Math.max(0, total - parts.reduce((s, p) => s + p[2], 0)) };
+    const off = (u.stopped || []).filter((v) => v.name !== self).reduce((s, v) => s + v.memory, 0);
+    const parts = [['sys', t('System'), u.system], ['apps', t('Apps'), u.apps], ['vms', t('VMs that are on'), vms]].filter((p) => p[2] > 0);
+    const free = Math.max(0, total - parts.reduce((s, p) => s + p[2], 0));
+    // VMs that are off: drawn hatched next to the rest, they take this memory again when they start.
+    if (off > 0) parts.push(['off', t('VMs that are off'), Math.min(off, free)]);
+    return { total, parts, free, freeAll: Math.max(0, free - off), off };
   }
   function memSliderHtml({ value, opts, self, min = 0.5, step = 0.25, name = 'memoryGb' }) {
     const { total, parts, free } = memParts(opts, self);
     const max = Math.max(1, Math.floor(total / GIB));
     const pct = (b) => Math.min(100, (b / GIB / max) * 100);
-    return `<div class="fld res-slider" data-res="mem" data-free="${free / GIB}" data-min="${min}">
+    const { freeAll, off } = memParts(opts, self);
+    return `<div class="fld res-slider" data-res="mem" data-free="${free / GIB}" data-free-all="${freeAll / GIB}" data-min="${min}">
         <div class="res-head"><span>${t('Memory')}</span>
           <span class="res-val"><input class="field res-num" type="number" data-res-num min="${min}" max="${max}" step="${step}" value="${esc(value)}" aria-label="${esc(t('Memory (GB)'))}"> GB</span></div>
         <div class="res-track">
@@ -6492,8 +6497,9 @@
           <input type="range" name="${name}" min="0" max="${max}" step="${step}" value="${esc(value)}" aria-label="${esc(t('Memory (GB)'))}">
         </div>
         <div class="res-legend">${parts.map((p) => `<span><i class="res-sw res-${p[0]}"></i>${esc(p[1])} ${esc(bytes(p[2]))}</span>`).join('')}
-          <span><i class="res-sw res-free"></i>${t('Free')} ${esc(bytes(free))}</span><span class="muted">${t('of {size}', { size: bytes(total) })}</span></div>
+          <span><i class="res-sw res-free"></i>${t('Free now')} ${esc(bytes(free))}</span><span class="muted">${t('of {size}', { size: bytes(total) })}</span></div>
         <small class="res-warn temp-warn" hidden>${t('More than is free now. The VM may not start, or the server gets slow when it swaps.')}</small>
+        ${off ? `<small class="res-note muted" hidden>${t('Fits now, but not when the VMs that are off start too.')}</small>` : ''}
       </div>`;
   }
   function cpuSliderHtml({ value, opts, self, pinned = false, min = 1, name = 'vcpus' }) {
@@ -6517,6 +6523,7 @@
       box.style.setProperty('--free', Math.min(100, (free / max) * 100) + '%');
       box.classList.toggle('over', over);
       $('.res-warn', box).hidden = !over;
+      const note = $('.res-note', box); if (note) note.hidden = over || v <= Number(box.dataset.freeAll) + 0.001;
     }
     if (document.activeElement !== num) num.value = String(v);
   }

@@ -3186,6 +3186,8 @@ button.jh-row:focus-visible { box-shadow: inset 0 0 0 2px var(--accent); }
 .res-sys { background: color-mix(in srgb, var(--muted) 55%, transparent); }
 .res-apps { background: color-mix(in srgb, var(--pool-2) 70%, transparent); }
 .res-vms { background: color-mix(in srgb, var(--pool-3) 70%, transparent); }
+.res-off { background: repeating-linear-gradient(135deg, color-mix(in srgb, var(--pool-3) 55%, transparent) 0 3px, transparent 3px 6px); }
+.res-sw.res-off { outline: 1px solid color-mix(in srgb, var(--pool-3) 60%, transparent); outline-offset: -1px; }
 .res-free { background: var(--track); border: 1px solid var(--glass-line); }
 .res-bar.ticks { background: var(--track) repeating-linear-gradient(90deg, transparent 0 calc(100% / var(--ticks) - 1px), color-mix(in srgb, var(--muted) 30%, transparent) calc(100% / var(--ticks) - 1px) calc(100% / var(--ticks))); }
 .res-track input[type=range] { position: absolute; inset: 0; width: 100%; height: 26px; margin: 0; background: transparent; -webkit-appearance: none; appearance: none; cursor: pointer; }

@@ -2092,7 +2092,8 @@
     network: 'bridge:br0', maxVcpus: 16, maxMemory: 32 * GB,
     memoryUse: (() => {
       const on = vms.filter((v) => v.state === 'RUNNING' || v.state === 'PAUSED').map((v) => ({ name: v.name, memory: v.memory }));
-      return { total: 32 * GB, used: 4.1 * GB + 6.3 * GB + on.reduce((s, v) => s + v.memory, 0), apps: 6.3 * GB, vms: on, zfsCache: 9.8 * GB, system: 4.1 * GB };
+      const stopped = vms.filter((v) => v.state !== 'RUNNING' && v.state !== 'PAUSED').map((v) => ({ name: v.name, memory: v.memory, autostart: !!v.autostart }));
+      return { total: 32 * GB, used: 4.1 * GB + 6.3 * GB + on.reduce((s, v) => s + v.memory, 0), apps: 6.3 * GB, vms: on, stopped, zfsCache: 9.8 * GB, system: 4.1 * GB };
     })(),
     networks: vmNets.map((n) => ({ name: n.name, mode: n.mode, subnet: n.subnet, active: n.active })), bridges: [{ name: 'br0', address: '192.168.1.10/24' }],
     usb: copy(USB), pci: copy(PCI), iommu: true,
