@@ -2931,11 +2931,12 @@
     menu.dataset.forApp = a.id; // not data-app: the tiles' click handling reacts to that
     placeMenu(x, y, opener);
   }
-  const VM_MENU_ICON = { reboot: 'restart', edit: 'settings', 'snap-revert': 'restart', webui: 'open' };
+  const VM_MENU_ICON = { reboot: 'restart', edit: 'settings', 'snap-revert': 'restart', webui: 'open', rdp: 'download' };
   function openVmMenu(v, x, y, opener) {
     const kind = vmKind(v.state), busy = S.vmBusy[v.id];
     const items = [
       (kind === 'on' || kind === 'paused') && v.webuiUrl && ['webui', t('Open web interface')],
+      kind === 'on' && v.windows && !(v.install && !v.install.done) && ['rdp', t('Download RDP file')],
       kind !== 'on' && kind !== 'paused' && kind !== 'stopping' && ['start', t('Start')],
       kind !== 'on' && kind !== 'paused' && kind !== 'stopping' && ['start-console', t('Start with console')],
       kind === 'paused' && ['resume', t('Resume')],
@@ -6054,6 +6055,8 @@
       : `<span class="row-sub">${t('Not responding?')}</span>${force}`;
     const web = live && v.webuiUrl
       ? `<p class="vm-web"><span>${t('Web interface')}</span> <a href="${esc(v.webuiUrl)}" target="_blank" rel="noopener" data-vm-link="${esc(v.id)}">${esc(v.webuiUrl.replace(/\/$/, ''))}</a></p>` : '';
+    const rdp = v.windows && !(v.install && !v.install.done)
+      ? `<p class="vm-web"><span>${t('Remote desktop')}</span> <button type="button" class="link-btn" data-vm-rdp="${esc(v.id)}">${t('Download RDP file')}</button></p>` : '';
     return `<article class="widget vm-card ${kind}" data-card="${esc(v.id)}">
       <header class="vm-head">
         <span class="vm-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="13" rx="2"/><path d="M8 21h8M12 17v4"/></svg></span>
@@ -6065,7 +6068,7 @@
         <button class="btn sm" type="button" data-win-progress="${esc(v.id)}">${t('Progress')}</button></p>` : ''}
       ${live ? `<div class="vm-meters">${meterHtml('CPU', vmCpuPct(v), vmCpuText(v))}${meterHtml('RAM', vmRamPct(v), vmRamText(v))}</div>` : ''}
       <p class="vm-specs">${esc(vmSpecs(v))}</p>
-      ${live ? `<div class="vm-addr"><p class="vm-ip">${vmIpHtml(v)}</p>${web}</div>` : ''}
+      ${live ? `<div class="vm-addr"><p class="vm-ip">${vmIpHtml(v)}</p>${web}${rdp}</div>` : ''}
       <div class="vm-actions">
         ${power ? `<div class="vm-btns">${power}</div>` : ''}
         <div class="vm-btns">${tools}</div>
@@ -6143,6 +6146,7 @@
     if (!v || S.vmBusy[v.id]) return;
     if (act === 'console') return openConsole(v.id);
     if (act === 'webui') return openVmUrl(v);
+    if (act === 'rdp') return downloadRdp(v);
     if (act === 'start-console') return vmRun(v, 'start-console', () => api.post('/api/vms/' + encodeURIComponent(v.id) + '/start'), () => openConsole(v.id));
     if (act === 'edit') return vmEditWindow(v.id);
     if (act === 'snapshot') return vmEditWindow(v.id, 'snapshots', { snapNew: true });
@@ -6171,6 +6175,8 @@
     if (edit) { vmEditWindow(edit.dataset.vmEdit); return; }
     const snaps = e.target.closest('[data-vm-snaps]');
     if (snaps) { vmEditWindow(snaps.dataset.vmSnaps, 'snapshots'); return; }
+    const rdpBtn = e.target.closest('[data-vm-rdp]');
+    if (rdpBtn) { downloadRdp(S.vms.find((x) => x.id === rdpBtn.dataset.vmRdp)); return; }
     const b = e.target.closest('[data-vm]'); if (!b) return;
     const v = S.vms.find((x) => x.id === b.dataset.vm); const act = b.dataset.do;
     if (!v || !VM_ACTS[act] || S.vmBusy[v.id]) return;
@@ -6250,7 +6256,7 @@
             <label class="fld"><span>${t('Repeat the password')}</span><input class="field" name="repeat" type="password" autocomplete="new-password" value="${esc(st.repeat)}"></label>
           </div>
           <label class="check"><input type="checkbox" data-win-show> ${t('Show the password')}</label>
-          <div class="fld"><span>${t('Edition')}</span><div class="seg kind-seg" role="radiogroup" aria-label="${t('Edition')}">${[['pro', 'Windows Pro'], ['home', 'Windows Home']].map(([v, label]) =>
+          <div class="fld"><span>${t('Edition')} ${hint(t('With Pro, MajaOS turns on Remote Desktop, so you can work in the VM from another computer with an RDP file. Home can\'t be reached that way. Remote Desktop also needs a password on the account.'))}</span><div class="seg kind-seg" role="radiogroup" aria-label="${t('Edition')}">${[['pro', 'Windows Pro'], ['home', 'Windows Home']].map(([v, label]) =>
             `<button type="button" role="radio" aria-checked="${v === st.edition}" data-win-edition="${v}">${esc(label)}</button>`).join('')}</div>
             <small>${t('Activate Windows afterwards with your own product key or digital license.')}</small></div>`;
       }
@@ -6483,6 +6489,19 @@
     });
     input.addEventListener('input', paint);
     paint();
+  }
+  // A Remote Desktop file for a Windows VM: its address (the first IPv4) and, after an automatic installation, the user name.
+  // Remote Desktop must be on in Windows (Pro: MajaOS turns it on when it installs Windows; Home can't be reached this way).
+  function downloadRdp(v) {
+    if (!v) return;
+    const ip = (v.ips || [])[0];
+    if (!ip) { toast(t('{name} has no address yet. Start the VM and wait until Windows is on the network.', { name: v.name }), true); return; }
+    const user = v.install && v.install.user;
+    const lines = ['full address:s:' + ip + ':3389', ...(user ? ['username:s:' + user] : []), 'prompt for credentials:i:1',
+      'screen mode id:i:2', 'session bpp:i:32', 'dynamic resolution:i:1', 'smart sizing:i:1', 'redirectclipboard:i:1',
+      'audiomode:i:0', 'autoreconnection enabled:i:1', 'authentication level:i:2'];
+    saveBlob(new Blob([lines.join('\r\n') + '\r\n'], { type: 'application/x-rdp' }), v.name.replace(/[^A-Za-z0-9._ -]+/g, '-') + '.rdp');
+    toast(t('Downloaded {file}. Open it with Remote Desktop (Windows App on a Mac).', { file: v.name + '.rdp' }));
   }
   function openVmUrl(v) {
     if (!v || !v.webuiUrl) return;

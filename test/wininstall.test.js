@@ -99,3 +99,18 @@ test('the bytes read from the Windows disc tell when Setup has started (no more 
   assert.equal(w.parseRead('sdb rd_req 4096\nsdb rd_bytes 734003200\nsdb wr_bytes 0'), 734003200);
   assert.equal(w.parseRead(''), null);
 });
+
+test('wininstall: Remote Desktop is turned on for Pro, not for Home', () => {
+  const base = { lang: 'en-US', locale: 'en-US', user: 'u', password: 'p', computer: 'PC', timezone: null, report: null };
+  const pro = w.buildUnattend({ ...base, edition: 'pro' }), home = w.buildUnattend({ ...base, edition: 'home' });
+  assert.match(pro, /fDenyTSConnections \/t REG_DWORD \/d 0/);
+  assert.match(pro, /FirewallAPI\.dll,-28752/);
+  assert.doesNotMatch(home, /fDenyTSConnections/);
+});
+
+test('vms: a Windows VM is recognised from its osinfo id or Hyper-V features', () => {
+  const vms = require('../lib/vms');
+  assert.strictEqual(vms.parseDomainXml(`<domain><name>w</name><metadata><libosinfo:libosinfo xmlns:libosinfo="http://libosinfo.org/xmlns/libvirt/domain/1.0"><libosinfo:os id="http://microsoft.com/win/11"/></libosinfo:libosinfo></metadata></domain>`).windows, true);
+  assert.strictEqual(vms.parseDomainXml(`<domain><name>w</name><features><hyperv mode='custom'><relaxed state='on'/></hyperv></features></domain>`).windows, true);
+  assert.strictEqual(vms.parseDomainXml(`<domain><name>ha</name><metadata><libosinfo:os id="http://libosinfo.org/linux/2022"/></metadata></domain>`).windows, false);
+});

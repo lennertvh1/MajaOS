@@ -493,6 +493,8 @@ code { font-size: .92em; padding: 1px 5px; border-radius: 6px; background: var(-
 .vm-web { font-size: 13px; color: var(--muted); overflow-wrap: anywhere; }
 .vm-web a { color: var(--accent); font-weight: 600; text-decoration: none; }
 .vm-web a:hover, .vm-web a:focus-visible { text-decoration: underline; }
+.vm-web .link-btn { font-weight: 600; text-decoration: none; }
+.vm-web .link-btn:hover, .vm-web .link-btn:focus-visible { text-decoration: underline; }
 /* Two even rows of buttons at the bottom of the card, so cards next to each other line up. */
 .vm-actions { display: grid; gap: 8px; margin-top: auto; }
 .vm-btns { display: flex; gap: 8px; }

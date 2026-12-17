@@ -4047,4 +4047,9 @@ window.TB_LANG.nl = {
   "Yesterday": "Gisteren",
   "Debian": "Debian",
   "No recent jobs. Earlier ones are in the history.": "Geen recente taken. Oudere staan in de geschiedenis.",
+  "Remote desktop": "Extern bureaublad",
+  "Download RDP file": "RDP-bestand downloaden",
+  "{name} has no address yet. Start the VM and wait until Windows is on the network.": "{name} heeft nog geen adres. Start de VM en wacht tot Windows op het netwerk zit.",
+  "Downloaded {file}. Open it with Remote Desktop (Windows App on a Mac).": "{file} gedownload. Open het met Extern bureaublad (de Windows App op een Mac).",
+  "With Pro, MajaOS turns on Remote Desktop, so you can work in the VM from another computer with an RDP file. Home can't be reached that way. Remote Desktop also needs a password on the account.": "Met Pro zet MajaOS Extern bureaublad aan, zodat je vanaf een andere computer met een RDP-bestand in de VM kan werken. Met Home kan dat niet. Extern bureaublad werkt ook alleen als het account een wachtwoord heeft.",
 };

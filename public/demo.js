@@ -1827,7 +1827,7 @@
   const vms = [
     { name: 'Home Assistant OS', state: 'RUNNING', vcpus: 2, memory: 4 * GB, diskGb: 32, autostart: true, delay: 0, webui: 'http://[IP]:8123',
       description: 'Home automation: lights, heating and the smart meter.', base: [3, 14], ram: [0.45, 0.55] },
-    { name: 'Windows 11', state: 'SHUTOFF', vcpus: 4, memory: 8 * GB, diskGb: 64, autostart: false, delay: 0, description: '', base: [5, 30], ram: [0.6, 0.75] },
+    { name: 'Windows 11', state: 'SHUTOFF', vcpus: 4, memory: 8 * GB, diskGb: 64, autostart: false, delay: 0, description: '', base: [5, 30], ram: [0.6, 0.75], windows: true },
     { name: 'Ubuntu Server (test)', state: 'SHUTOFF', vcpus: 2, memory: 2 * GB, diskGb: 32, autostart: true, delay: 60,
       description: 'For trying things out.', base: [1, 8], ram: [0.3, 0.4], startsAt: Date.now() + 45000 },
   ];
@@ -1895,7 +1895,8 @@
       autostart: v.autostart, delay: v.delay, startsAt: v.startsAt || null, description: v.description,
       ips: isOn(v) ? (DEMO_IPS[v.name] || (DEMO_IPS[v.name] = ['192.168.1.' + (60 + Object.keys(DEMO_IPS).length)])) : [],
       webui: v.webui || '', webuiUrl: null,
-      install: winJobs[v.name] ? (() => { const j = winJob(v.name); return { step: j.step, done: !!j.done, failed: false, paused: !!j.paused }; })() : null,
+      windows: !!(v.windows || winJobs[v.name] || /^win/.test(v.os || '')),
+      install: winJobs[v.name] ? (() => { const j = winJob(v.name); return { step: j.step, done: !!j.done, failed: false, paused: !!j.paused, user: winJobs[v.name].user || null }; })() : null,
     };
     if (isOn(v) && o.webui) o.webuiUrl = /\[IP\]/i.test(o.webui) ? (o.ips[0] ? o.webui.replace(/\[IP\]/gi, o.ips[0]) : null) : o.webui;
     return o;
@@ -4122,7 +4123,7 @@
       await wait(1200);
       vms.push({ name, state: 'RUNNING', vcpus: body.vcpus, memory: Math.round(body.memoryGb * 1024) * 1048576, diskGb: body.diskGb || 32,
         autostart: !!body.autostart, delay: body.autostart ? body.delay || 0 : 0, description: String(body.description || '').trim(),
-        webui, base: [20, 60], ram: [0.2, 0.35] });
+        webui, base: [20, 60], ram: [0.2, 0.35], os: body.os || '' });
       vmHw[name] = { nics: [nic(ntype, nsrc, nicModel, '52:54:00:' + [0, 0, 0].map(() => Math.floor(rnd(16, 255)).toString(16)).join(':'))],
         extra: [], cdrom: media === 'disk' ? null : '/tank/isos/' + body.source, boot: media === 'disk' ? 'disk' : 'cdrom', hostdevs: [], cpuPins: [],
         firmware, secureBoot: firmware === 'bios' ? null : body.secureBoot == null ? OS_FAMILY[osId] === 'windows' : !!body.secureBoot, tpm: body.tpm == null ? OS_FAMILY[osId] === 'windows' : !!body.tpm };
