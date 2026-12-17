@@ -2090,6 +2090,10 @@
     images: vmImages.map((f) => ({ name: f.name, size: f.size, usedBy: f.usedBy || null })),
     isoDir: sp.isos, isoDirMissing: false, vmDir: sp.vms, vmDirMissing: false,
     network: 'bridge:br0', maxVcpus: 16, maxMemory: 32 * GB,
+    memoryUse: (() => {
+      const on = vms.filter((v) => v.state === 'RUNNING' || v.state === 'PAUSED').map((v) => ({ name: v.name, memory: v.memory }));
+      return { total: 32 * GB, used: 4.1 * GB + 6.3 * GB + on.reduce((s, v) => s + v.memory, 0), apps: 6.3 * GB, vms: on, zfsCache: 9.8 * GB, system: 4.1 * GB };
+    })(),
     networks: vmNets.map((n) => ({ name: n.name, mode: n.mode, subnet: n.subnet, active: n.active })), bridges: [{ name: 'br0', address: '192.168.1.10/24' }],
     usb: copy(USB), pci: copy(PCI), iommu: true,
     cpus: Array.from({ length: 16 }, (_, id) => ({ id, core: id % 8, siblings: [id % 8, id % 8 + 8] })),

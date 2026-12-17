@@ -3169,3 +3169,38 @@ button.jh-row:focus-visible { box-shadow: inset 0 0 0 2px var(--accent); }
 .jh-took { color: var(--muted); font-size: 12px; white-space: nowrap; }
 @media (max-width: 640px) { .jh-row { grid-template-columns: auto minmax(0, 1fr); } .jh-took { grid-column: 1 / -1; } }
 .job-x svg { width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
+
+/* ---- vCPU and memory sliders for VMs (cpuSliderHtml / memSliderHtml in app.js) ---- */
+.res-slider { gap: 8px; }
+.res-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.res-head > span:first-child { font-weight: 600; }
+.res-val { display: inline-flex; align-items: center; gap: 6px; color: var(--muted); font-size: 13px; }
+.res-num.field { width: 74px; padding: 4px 8px; text-align: right; font-variant-numeric: tabular-nums; }
+.res-track { position: relative; height: 26px; }
+.res-bar { position: absolute; left: 0; right: 0; top: 8px; height: 10px; border-radius: 999px; overflow: hidden;
+  background: var(--track); display: flex; flex-direction: row-reverse; }
+.res-bar > i { display: block; height: 100%; }
+/* What this VM gets: filled from the left, up to the slider's thumb */
+.res-bar::before { content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: var(--fill, 0%); background: var(--accent); border-radius: 999px 0 0 999px; }
+.res-slider.over .res-bar::before { background: var(--warn, #d97706); }
+.res-sys { background: color-mix(in srgb, var(--muted) 55%, transparent); }
+.res-apps { background: color-mix(in srgb, var(--pool-2) 70%, transparent); }
+.res-vms { background: color-mix(in srgb, var(--pool-3) 70%, transparent); }
+.res-free { background: var(--track); border: 1px solid var(--glass-line); }
+.res-bar.ticks { background: var(--track) repeating-linear-gradient(90deg, transparent 0 calc(100% / var(--ticks) - 1px), color-mix(in srgb, var(--muted) 30%, transparent) calc(100% / var(--ticks) - 1px) calc(100% / var(--ticks))); }
+.res-track input[type=range] { position: absolute; inset: 0; width: 100%; height: 26px; margin: 0; background: transparent; -webkit-appearance: none; appearance: none; cursor: pointer; }
+.res-track input[type=range]:disabled { cursor: default; opacity: .5; }
+.res-track input[type=range]::-webkit-slider-runnable-track { height: 26px; background: transparent; }
+.res-track input[type=range]::-moz-range-track { height: 26px; background: transparent; }
+.res-track input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 22px; height: 22px; margin-top: 2px; border-radius: 50%;
+  background: #fff; border: 2px solid var(--accent); box-shadow: 0 1px 4px rgba(0, 0, 0, .25); }
+.res-track input[type=range]::-moz-range-thumb { width: 18px; height: 18px; border-radius: 50%; background: #fff; border: 2px solid var(--accent); box-shadow: 0 1px 4px rgba(0, 0, 0, .25); }
+.res-slider.over input[type=range]::-webkit-slider-thumb { border-color: var(--warn, #d97706); }
+.res-slider.over input[type=range]::-moz-range-thumb { border-color: var(--warn, #d97706); }
+.res-track input[type=range]:focus-visible { outline: none; }
+.res-track input[type=range]:focus-visible::-webkit-slider-thumb { box-shadow: 0 0 0 4px color-mix(in srgb, var(--accent) 35%, transparent); }
+.res-track input[type=range]:focus-visible::-moz-range-thumb { box-shadow: 0 0 0 4px color-mix(in srgb, var(--accent) 35%, transparent); }
+.res-legend { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 12.5px; }
+.res-legend > span { display: inline-flex; align-items: center; gap: 6px; }
+.res-sw { display: inline-block; width: 10px; height: 10px; border-radius: 3px; }
+.res-slider .res-warn { color: var(--warn); font-weight: 500; }

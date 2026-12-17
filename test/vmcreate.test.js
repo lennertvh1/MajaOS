@@ -50,3 +50,17 @@ test('the browser offers the same systems the server knows', () => {
   const ids = [...block.matchAll(/\{ id: '([a-z0-9]+)'/g)].map((m) => m[1]).sort();
   assert.deepEqual(ids, [...VM_OS_IDS].sort());
 });
+
+test('system: the memory of a Docker app is what its cgroup uses minus its page cache', () => {
+  const sys = require('../lib/system');
+  assert.strictEqual(sys.parseCgroupMem('524288000\n', 'anon 300000000\nfile 104857600\nkernel 1000\n'), 419430400);
+  assert.strictEqual(sys.parseCgroupMem('', ''), 0);
+  assert.strictEqual(sys.parseCgroupMem('100', 'file 500\n'), 0);
+  const fs = require('node:fs'), os = require('node:os'), path = require('node:path');
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'cg-'));
+  const a = path.join(root, 'system.slice', 'docker-' + 'a'.repeat(64) + '.scope');
+  fs.mkdirSync(a, { recursive: true });
+  fs.writeFileSync(path.join(a, 'memory.current'), '2000\n'); fs.writeFileSync(path.join(a, 'memory.stat'), 'file 500\n');
+  fs.mkdirSync(path.join(root, 'system.slice', 'ssh.service'), { recursive: true });
+  assert.strictEqual(sys.dockerMemory(root), 1500);
+});

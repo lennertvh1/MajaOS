@@ -6295,14 +6295,9 @@
             <small>${t('Activate Windows afterwards with your own product key or digital license.')}</small></div>`;
       }
       if (st.step === 2) {
-        const maxGb = Math.floor(opts.maxMemory / 1073741824);
         return `<h3 class="wz-q">${t('How much CPU and memory does the VM get?')}</h3>
-          <div class="fld-row">
-            <label class="fld"><span>${t('vCPUs')}</span><input class="field" name="vcpus" type="number" min="2" max="${opts.maxVcpus}" step="1" value="${st.vcpus}">
-              <small>${t('Your server has {n} threads.', { n: opts.maxVcpus })}</small></label>
-            <label class="fld"><span>${t('Memory (GB)')}</span><input class="field" name="memoryGb" type="number" min="4" max="${maxGb}" step="1" value="${st.memoryGb}">
-              <small>${t('Your server has {size}.', { size: bytes(opts.maxMemory) })}</small></label>
-          </div>
+          ${cpuSliderHtml({ value: st.vcpus, opts, min: 2 })}
+          ${memSliderHtml({ value: st.memoryGb, opts, self: st.name, min: 4, step: 1 })}
           <p class="muted small">${t('Windows 11 needs at least 2 vCPUs and 4 GB memory.')}</p>`;
       }
       if (st.step === 3) {
@@ -6466,20 +6461,83 @@
         ${off ? '' : ``}</label>`;
   }
   function vmSizeFields(d, opts, pinned = false) {
-    const maxGb = Math.floor(opts.maxMemory / 1073741824);
-    const gb = d.memory ? Math.round((d.memory / 1073741824) * 100) / 100 : '';
-    return `<div class="fld-row">
-        <label class="fld"><span>${t("vCPUs")}</span>
-          <input class="field" name="vcpus" type="number" min="1" max="${opts.maxVcpus}" step="1" required value="${esc(d.vcpus || '')}"${pinned ? ' disabled' : ''}>
-          <small>${pinned ? t('Follows from the cores chosen below.') : t('Your server has {n} threads.', { n: opts.maxVcpus })}</small></label>
-        <label class="fld"><span>${t('Memory (GB)')}</span>
-          <input class="field" name="memoryGb" type="number" min="0.25" max="${maxGb}" step="0.25" required value="${gb}">
-          <small>${t('Your server has {size}.', { size: bytes(opts.maxMemory) })}</small></label>
-        ${d.diskGb !== undefined ? `<label class="fld"><span>${t('Disk (GB)')} ${hint(t('Grows as needed, does not take everything at once.'))}</span>
+    const gb = d.memory ? Math.round((d.memory / 1073741824) * 100) / 100 : 2;
+    return `${cpuSliderHtml({ value: d.vcpus || 2, opts, self: d.id || d.name, pinned })}
+      ${memSliderHtml({ value: gb, opts, self: d.id || d.name })}
+      ${d.diskGb !== undefined ? `<div class="fld-row"><label class="fld"><span>${t('Disk (GB)')} ${hint(t('Grows as needed, does not take everything at once.'))}</span>
           <input class="field" name="diskGb" type="number" min="4" max="16384" step="1" required value="${esc(d.diskGb)}">
-          </label>` : ''}
+          </label></div>` : ''}`;
+  }
+
+  /* Sliders for a VM's vCPUs and memory. Behind the memory slider the bar shows what already uses the server's memory
+     (the system, the Docker apps and the other running VMs, from /api/vm-options memoryUse), from the right end;
+     the slider fills from the left, so it shows at a glance whether the VM still fits in what is free.
+     One input listener for all of them (wireResSliders); the range input carries the form field's name. */
+  function memParts(opts, self) {
+    const u = opts.memoryUse, total = (u && u.total) || opts.maxMemory;
+    if (!u) return { total, parts: [], free: total };
+    const vms = (u.vms || []).filter((v) => v.name !== self).reduce((s, v) => s + v.memory, 0);
+    const parts = [['sys', t('System'), u.system], ['apps', t('Apps'), u.apps], ['vms', t('Other VMs'), vms]].filter((p) => p[2] > 0);
+    return { total, parts, free: Math.max(0, total - parts.reduce((s, p) => s + p[2], 0)) };
+  }
+  function memSliderHtml({ value, opts, self, min = 0.5, step = 0.25, name = 'memoryGb' }) {
+    const { total, parts, free } = memParts(opts, self);
+    const max = Math.max(1, Math.floor(total / GIB));
+    const pct = (b) => Math.min(100, (b / GIB / max) * 100);
+    return `<div class="fld res-slider" data-res="mem" data-free="${free / GIB}" data-min="${min}">
+        <div class="res-head"><span>${t('Memory')}</span>
+          <span class="res-val"><input class="field res-num" type="number" data-res-num min="${min}" max="${max}" step="${step}" value="${esc(value)}" aria-label="${esc(t('Memory (GB)'))}"> GB</span></div>
+        <div class="res-track">
+          <div class="res-bar" aria-hidden="true">${parts.map((p) => `<i class="res-${p[0]}" style="width:${pct(p[2])}%"></i>`).join('')}</div>
+          <input type="range" name="${name}" min="0" max="${max}" step="${step}" value="${esc(value)}" aria-label="${esc(t('Memory (GB)'))}">
+        </div>
+        <div class="res-legend">${parts.map((p) => `<span><i class="res-sw res-${p[0]}"></i>${esc(p[1])} ${esc(bytes(p[2]))}</span>`).join('')}
+          <span><i class="res-sw res-free"></i>${t('Free')} ${esc(bytes(free))}</span><span class="muted">${t('of {size}', { size: bytes(total) })}</span></div>
+        <small class="res-warn temp-warn" hidden>${t('More than is free now. The VM may not start, or the server gets slow when it swaps.')}</small>
       </div>`;
   }
+  function cpuSliderHtml({ value, opts, self, pinned = false, min = 1, name = 'vcpus' }) {
+    const max = opts.maxVcpus;
+    return `<div class="fld res-slider" data-res="cpu" data-min="${min}">
+        <div class="res-head"><span>${t('vCPUs')}</span>
+          <span class="res-val"><input class="field res-num" type="number" data-res-num min="${min}" max="${max}" step="1" value="${esc(value)}" aria-label="${esc(t('vCPUs'))}"${pinned ? ' disabled' : ''}></span></div>
+        <div class="res-track cpu">
+          <div class="res-bar ticks" aria-hidden="true" style="--ticks:${max}"></div>
+          <input type="range" name="${name}" min="1" max="${max}" step="1" value="${esc(value)}" aria-label="${esc(t('vCPUs'))}"${pinned ? ' disabled' : ''}>
+        </div>
+        <small class="muted">${pinned ? t('Follows from the cores chosen below.') : t('Your server has {n} threads. VMs share them, so together they may have more vCPUs.', { n: max })}</small>
+      </div>`;
+  }
+  function paintResSlider(box) {
+    const range = $('input[type=range]', box), num = $('[data-res-num]', box);
+    const v = Number(range.value), max = Number(range.max);
+    box.style.setProperty('--fill', ((v - (box.dataset.res === 'cpu' ? 1 : 0)) / (max - (box.dataset.res === 'cpu' ? 1 : 0)) * 100) + '%');
+    if (box.dataset.res === 'mem') {
+      const free = Number(box.dataset.free), over = v > free + 0.001;
+      box.style.setProperty('--free', Math.min(100, (free / max) * 100) + '%');
+      box.classList.toggle('over', over);
+      $('.res-warn', box).hidden = !over;
+    }
+    if (document.activeElement !== num) num.value = String(v);
+  }
+  function paintResSliders(root) { $$('.res-slider', root).forEach(paintResSlider); }
+  document.addEventListener('input', (e) => {
+    const box = e.target.closest && e.target.closest('.res-slider'); if (!box) return;
+    const range = $('input[type=range]', box);
+    if (e.target.matches('[data-res-num]')) {
+      const n = Number(e.target.value); if (!Number.isFinite(n) || e.target.value === '') return;
+      range.value = String(Math.min(Number(range.max), Math.max(Number(box.dataset.min || range.min), n)));
+      range.dispatchEvent(new Event('change', { bubbles: true }));
+    } else if (e.target === range && Number(range.value) < Number(box.dataset.min || 0)) range.value = box.dataset.min;
+    paintResSlider(box);
+  });
+  document.addEventListener('change', (e) => {
+    if (!e.target.matches || !e.target.matches('[data-res-num]')) return;
+    const box = e.target.closest('.res-slider'); e.target.value = $('input[type=range]', box).value;
+  });
+  // Paint sliders that appear (forms are drawn with innerHTML in many places).
+  new MutationObserver((list) => { for (const m of list) for (const n of m.addedNodes) if (n.nodeType === 1 && (n.matches('.res-slider') || n.querySelector('.res-slider'))) paintResSliders(n.matches('.res-slider') ? n.parentNode : n); })
+    .observe(document.body, { childList: true, subtree: true });
   function vmDescAutoFields(d) {
     return `<label class="fld"><span>${t('Description')} <em class="muted">${t('(optional)')}</em></span>
         <textarea class="field" name="description" rows="2" maxlength="2000">${esc(d.description || '')}</textarea></label>
