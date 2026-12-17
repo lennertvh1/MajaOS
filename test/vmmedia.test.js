@@ -41,6 +41,7 @@ test('acceptable takes disk files and ISOs, also packed', () => {
   assert.equal(media.unpackedName('haos.qcow2.xz'), 'haos.qcow2');
   assert.equal(media.unpackedName('disk.img.gz'), 'disk.img');
   assert.equal(media.unpackedName('vm.zip'), null);
+  assert.equal(media.unpackedName('OPNsense-25.7-dvd-amd64.iso.bz2'), 'OPNsense-25.7-dvd-amd64.iso');
 });
 
 test('fileNameFrom reads Content-Disposition first, then the address', () => {

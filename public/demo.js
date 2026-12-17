@@ -2070,15 +2070,28 @@
   // Uploads and downloads (simulated): a download takes ~6 s, unpacking ~3 s, then the file is in the ISO folder.
   const vmJobs = {};
   const vmMediaName = (n) => String(n || '').split(/[\\/]/).pop().replace(/[^\w.+ ()-]+/g, '-').replace(/^[.\s-]+/, '').trim().slice(0, 200);
-  const vmAcceptable = (n) => /\.zip$/i.test(n) || VM_IMAGE.test(n.replace(/\.(xz|gz)$/i, '')) || VM_ISO.test(n.replace(/\.(xz|gz)$/i, ''));
-  const vmUnpacked = (n) => /\.zip$/i.test(n) ? n.replace(/\.zip$/i, '') : n.replace(/\.(xz|gz)$/i, '');
+  const vmAcceptable = (n) => /\.zip$/i.test(n) || VM_IMAGE.test(n.replace(/\.(xz|gz|bz2)$/i, '')) || VM_ISO.test(n.replace(/\.(xz|gz|bz2)$/i, ''));
+  const vmUnpacked = (n) => /\.zip$/i.test(n) ? n.replace(/\.zip$/i, '') : n.replace(/\.(xz|gz|bz2)$/i, '');
   const vmExists = (n) => vmIsos.concat(vmImages).some((f) => f.name === n);
   function vmAdd(name, size) { (VM_ISO.test(name) ? vmIsos : vmImages).push({ name, size }); }
-  // Like linuxinstall.ubuntuVersions: the supported versions with their ISOs.
-  const ubIso = (series, ver, kind) => ({ name: 'ubuntu-' + ver + '-' + (kind === 'server' ? 'live-server' : 'desktop') + '-amd64.iso', url: 'https://releases.ubuntu.com/' + series + '/ubuntu-' + ver + '-' + (kind === 'server' ? 'live-server' : 'desktop') + '-amd64.iso' });
-  const UBUNTU_DEMO = [['26.04', '26.04.1', 'resolute', 'Resolute Raccoon', true], ['25.10', '25.10', 'questing', 'Questing Quokka', false],
-    ['24.04', '24.04.3', 'noble', 'Noble Numbat', true], ['22.04', '22.04.5', 'jammy', 'Jammy Jellyfish', true]].map(([series, version, codename, name, lts]) =>
-    ({ series, version, codename, name, lts, desktop: ubIso(series, version, 'desktop'), server: ubIso(series, version, 'server') }));
+  // Like lib/isocatalog.js: the versions MajaOS can download, per system.
+  const isoV = (version, label, lts, files) => ({ version, label, lts, files });
+  const isoF = (flavor, name, url, label) => ({ flavor, name, url: url + name, ...(label ? { label } : {}) });
+  const ubV = (series, ver, name, lts, kind) => isoV(ver, 'Ubuntu ' + ver + (lts ? ' LTS' : '') + ' (' + name + ')', lts,
+    [isoF(kind, 'ubuntu-' + ver + '-' + (kind === 'server' ? 'live-server' : 'desktop') + '-amd64.iso', 'https://releases.ubuntu.com/' + series + '/')]);
+  const UB = [['26.04', '26.04.1', 'Resolute Raccoon', true], ['25.10', '25.10', 'Questing Quokka', false], ['24.04', '24.04.3', 'Noble Numbat', true], ['22.04', '22.04.5', 'Jammy Jellyfish', true]];
+  const mintV = (v) => isoV(v, 'Linux Mint ' + v, v === '22.2', [['cinnamon', 'Cinnamon'], ['mate', 'MATE'], ['xfce', 'Xfce']].map(([f, l]) =>
+    isoF(f, 'linuxmint-' + v + '-' + f + '-64bit.iso', 'https://mirrors.edge.kernel.org/linuxmint/stable/' + v + '/', l)));
+  const ISO_DEMO = {
+    ubuntu: UB.map(([a, b, c, d]) => ubV(a, b, c, d, 'desktop')),
+    'ubuntu-server': UB.map(([a, b, c, d]) => ubV(a, b, c, d, 'server')),
+    debian: [isoV('13.2.0', 'Debian 13.2.0 (trixie)', true, [isoF('netinst', 'debian-13.2.0-amd64-netinst.iso', 'https://cdimage.debian.org/debian-cd/current/amd64/iso-cd/')]),
+      isoV('12.12.0', 'Debian 12.12.0 (bookworm)', false, [isoF('netinst', 'debian-12.12.0-amd64-netinst.iso', 'https://cdimage.debian.org/cdimage/archive/latest-oldstable/amd64/iso-cd/')])],
+    fedora: ['43', '42'].map((v, i) => isoV(v, 'Fedora ' + v, !i, [isoF('netinst', 'Fedora-Everything-netinst-x86_64-' + v + '-1.1.iso', 'https://download.fedoraproject.org/pub/fedora/linux/releases/' + v + '/Everything/x86_64/iso/')])),
+    mint: ['22.2', '22.1', '21.3'].map(mintV),
+    opnsense: ['25.7', '25.1'].map((v, i) => isoV(v, 'OPNsense ' + v, !i, [isoF('dvd', 'OPNsense-' + v + '-dvd-amd64.iso.bz2', 'https://pkg.opnsense.org/releases/' + v + '/')])),
+    haos: ['16.3', '16.2', '16.1', '15.2'].map((v, i) => isoV(v, 'Home Assistant OS ' + v, !i, [isoF('kvm', 'haos_ova-' + v + '.qcow2.xz', 'https://github.com/home-assistant/operating-system/releases/download/' + v + '/')])),
+  };
   function vmJob(fields) {
     const id = Math.random().toString(16).slice(2, 14).padEnd(12, '0');
     vmJobs[id] = { id, state: 'running', bytes: 0, total: null, error: null, started: Date.now(), ...fields };
@@ -2087,7 +2100,7 @@
   function vmJobOut(id) {
     const j = vmJobs[id]; if (!j) throw err('This download or unpacking is no longer known. Open the form again.', 404);
     if (j.state === 'running') {
-      const ms = Date.now() - j.started, dl = j.kind === 'download' ? 6000 : 0, packed = /\.(xz|gz|zip)$/i.test(j.file);
+      const ms = Date.now() - j.started, dl = j.kind === 'download' ? 6000 : 0, packed = /\.(xz|gz|bz2|zip)$/i.test(j.file);
       if (ms < dl) { j.phase = 'download'; j.name = j.file; j.total = j.size; j.bytes = Math.round(j.size * ms / dl); }
       else if (packed && ms < dl + 3000) { j.phase = 'unpack'; j.name = vmUnpacked(j.file); j.total = j.size * 3; j.bytes = Math.round(j.total * (ms - dl) / 3000); }
       else if (j.fail) { j.state = 'failed'; j.error = j.fail; }
@@ -2097,9 +2110,9 @@
     return { ...rest, running: j.state === 'running', percent: j.state === 'done' ? 100 : j.total ? Math.min(99, Math.floor(j.bytes / j.total * 100)) : null };
   }
   function vmCheckNew(name) {
-    if (!name || !vmAcceptable(name)) throw err('Choose a disk file or ISO: .iso, .qcow2, .img, .raw, .vmdk, .vhdx or .vdi, also packed as .xz, .gz or .zip.');
+    if (!name || !vmAcceptable(name)) throw err('Choose a disk file or ISO: .iso, .qcow2, .img, .raw, .vmdk, .vhdx or .vdi, also packed as .xz, .gz, .bz2 or .zip.');
     if (vmExists(name)) throw err('There is already a file called ' + name + ' in ' + sp.isos + '. Remove or rename it first.', 409);
-    if (/\.(xz|gz|zip)$/i.test(name) && vmExists(vmUnpacked(name))) throw err('There is already a file called ' + vmUnpacked(name) + ' in ' + sp.isos + '. Remove or rename it first.', 409);
+    if (/\.(xz|gz|bz2|zip)$/i.test(name) && vmExists(vmUnpacked(name))) throw err('There is already a file called ' + vmUnpacked(name) + ' in ' + sp.isos + '. Remove or rename it first.', 409);
   }
   const vmOptions = () => ({
     isos: copy(vmIsos),
@@ -3608,7 +3621,12 @@
     if (path === '/api/vm-options') return vmOptions();
     if (path === '/api/jobs') return demoJobs();
     if (path.startsWith('/api/jobs/history')) return demoHistory(path);
-    if (path === '/api/vm-media/ubuntu') { await wait(rnd(300, 700)); return { versions: copy(UBUNTU_DEMO) }; }
+    if (path.startsWith('/api/vm-media/catalog')) {
+      await wait(rnd(300, 700));
+      const os = new URLSearchParams(path.split('?')[1] || '').get('os') || '';
+      if (!ISO_DEMO[os]) throw err('MajaOS can\'t download ' + os + ' by itself. Upload the ISO instead.');
+      return { os, versions: copy(ISO_DEMO[os]) };
+    }
     if (path === '/api/vm-media/jobs') return { jobs: Object.keys(vmJobs).map(vmJobOut) };
     if (/^\/api\/vm-media\/jobs\/[0-9a-f]{12}$/.test(path)) return vmJobOut(path.split('/').pop());
     if (path.startsWith('/api/folders')) {
@@ -4065,13 +4083,15 @@
     }
     m = path.match(/^\/api\/store\/apps\/([0-9a-f]{12})\/install$/);
     if (m) { const a = store.find((x) => x.id === m[1]); if (!a) throw err('This app is not (or no longer) in the catalogue.', 404); return storeInstall(a, body); }
-    if (path === '/api/vm-media/ubuntu') {
-      const v = UBUNTU_DEMO.find((x) => x.version === String(body.version || '') || x.series === String(body.version || ''));
-      if (!v) throw err('Ubuntu ' + body.version + ' isn\'t a version MajaOS can download. Choose another version.');
-      const iso = body.flavor === 'server' ? v.server : v.desktop;
-      if (!iso) throw err('Ubuntu ' + v.version + ' has no ' + (body.flavor === 'server' ? 'server' : 'desktop') + ' ISO. Choose another version.');
-      if (vmExists(iso.name)) return { name: iso.name, exists: true };
-      return vmJobOut(vmJob({ kind: 'download', url: iso.url, file: iso.name, name: iso.name, size: body.flavor === 'server' ? 3.1e9 : 6.0e9 }));
+    if (path === '/api/vm-media/catalog') {
+      const list = ISO_DEMO[String(body.os || '')];
+      if (!list) throw err('MajaOS can\'t download ' + body.os + ' by itself. Upload the ISO instead.');
+      const v = list.find((x) => x.version === String(body.version || '')) || (body.version ? null : list[0]);
+      if (!v) throw err('This isn\'t a version MajaOS can download. Choose another version.');
+      const f = v.files.find((x) => x.flavor === body.flavor) || (body.flavor ? null : v.files[0]);
+      if (!f) throw err(v.label + ' has no download of that kind. Choose another one.');
+      if (vmExists(f.name) || vmExists(vmUnpacked(f.name))) return { name: vmExists(f.name) ? f.name : vmUnpacked(f.name), exists: true };
+      return vmJobOut(vmJob({ kind: 'download', url: f.url, file: f.name, name: f.name, size: /server|netinst/.test(f.name) ? 1.1e9 : /OPNsense/.test(f.name) ? 0.5e9 : 3.0e9 }));
     }
     if (path === '/api/vm-media/download') {
       let url;
@@ -4083,7 +4103,7 @@
       // A link without a file name (a web page) fails after a moment, like on the server.
       const ok = file && vmAcceptable(file);
       const id = vmJob({ kind: 'download', url: url.href, file: ok ? file : 'download', name: ok ? file : '', size: /\.iso$/i.test(file) ? 2.4e9 : 0.45e9,
-        fail: ok ? null : 'This link doesn\'t point to a disk file or ISO (.iso, .qcow2, .img, .raw, .vmdk, .vhdx or .vdi, also packed as .xz, .gz or .zip).' });
+        fail: ok ? null : 'This link doesn\'t point to a disk file or ISO (.iso, .qcow2, .img, .raw, .vmdk, .vhdx or .vdi, also packed as .xz, .gz, .bz2 or .zip).' });
       return vmJobOut(id);
     }
     if (path === '/api/jobs/dismiss') return demoDismiss(body || {});
@@ -4122,7 +4142,7 @@
         extra: [], cdrom: null, boot: haos ? 'disk' : 'cdrom', hostdevs: devs, cpuPins: [], firmware: 'uefi', secureBoot: false, tpm: false };
       winJobs[name] = { kind: sys, started: Date.now(), network: ntype + ':' + nsrc, user, own: haos && !!body.source };
       if (haos && body.source) return { name, version: null, downloading: false };
-      return haos ? { name, version: '16.3', downloading: true } : { name, disk: (pool === opts.vmPool ? sp.vms : '/' + pool + '/vms') + '/' + slug(name) + '/' + slug(name) + '.qcow2', reports: true };
+      return haos ? { name, version: String(body.version || '16.3'), downloading: true } : { name, disk: (pool === opts.vmPool ? sp.vms : '/' + pool + '/vms') + '/' + slug(name) + '/' + slug(name) + '.qcow2', reports: true };
     }
     if (path === '/api/vm-install') {
       const name = String(body.name || '').trim();
@@ -4375,7 +4395,7 @@
       const name = vmMediaName(new URLSearchParams(path.split('?')[1]).get('name'));
       vmCheckNew(name);
       const size = (body && body.size) || 0;
-      if (!/\.(xz|gz|zip)$/i.test(name)) { vmAdd(name, size); return { name, size }; }
+      if (!/\.(xz|gz|bz2|zip)$/i.test(name)) { vmAdd(name, size); return { name, size }; }
       const id = vmJob({ kind: 'unpack', file: name, size, phase: 'unpack', name });
       return { name, size, job: vmJobOut(id) };
     }

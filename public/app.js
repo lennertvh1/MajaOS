@@ -6201,6 +6201,59 @@
   // Logos come from the open dashboard-icons collection (the same one the app tiles use), loaded by the browser;
   // without a connection the tile shows a monogram in MajaOS's own colours.
   const VM_LOGO_CDN = 'https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/svg/';
+  /* Installation discs MajaOS can download (lib/isocatalog.js): a version (and a kind, for Linux Mint) from the system's own site.
+     The state lives outside the form, so a form that draws itself again keeps it. */
+  const ISO_CATALOG = ['ubuntu', 'ubuntu-server', 'debian', 'fedora', 'mint', 'opnsense', 'haos'];
+  const isoCat = (os, label) => ({ os, label, open: false, loading: false, error: '', versions: null, version: '', flavor: '' });
+  const isoCatVersion = (c) => (c.versions || []).find((v) => v.version === c.version) || (c.versions || [])[0] || null;
+  const isoCatFile = (c) => { const v = isoCatVersion(c); return v ? v.files.find((f) => f.flavor === c.flavor) || v.files[0] : null; };
+  async function isoCatLoad(c, redraw) {
+    c.open = true; c.loading = true; c.error = ''; redraw();
+    try {
+      const r = await api.get('/api/vm-media/catalog?os=' + encodeURIComponent(c.os));
+      c.versions = r.versions;
+      if (!c.versions.some((v) => v.version === c.version)) c.version = (c.versions.find((v) => v.lts) || c.versions[0] || {}).version || '';
+      const f = isoCatFile(c); c.flavor = f ? f.flavor : '';
+    } catch (e) { c.error = e.message; }
+    c.loading = false; redraw();
+  }
+  // inline: only the choice of version (Home Assistant OS downloads when the VM is made), no buttons.
+  function isoCatHtml(c, { inline = false } = {}) {
+    if (!c.open) return '';
+    const box = (html) => (inline ? html : `<div class="win-fetch">${html}</div>`);
+    if (c.loading) return box(`<p class="muted small">${esc(t('Looking for the versions of {os}…', { os: c.label }))}</p>`);
+    if (c.error) return box(`<p class="small temp-bad">${esc(tr(c.error))}</p><div class="btn-row"><button class="btn sm" type="button" data-cat-open>${t('Try again')}</button>
+      ${inline ? '' : `<button class="btn sm" type="button" data-cat-close>${t('Close')}</button>`}</div>`);
+    const vs = c.versions || [];
+    const v = isoCatVersion(c), f = isoCatFile(c);
+    if (!v) return box(`<p class="muted small">${esc(t('There is no version of {os} to download now.', { os: c.label }))}</p>`);
+    return box(`<div class="fld-row"><label class="fld"><span>${t('Version')}</span>
+        <select class="field" data-cat-ver>${vs.map((x, i) => `<option value="${esc(x.version)}"${x.version === v.version ? ' selected' : ''}>${esc(x.label)}${i === vs.indexOf(vs.find((y) => y.lts) || vs[0]) ? ' · ' + esc(t('recommended')) : ''}</option>`).join('')}</select></label>
+      ${v.files.length > 1 ? `<label class="fld"><span>${t('Kind')}</span><select class="field" data-cat-flavor>${v.files.map((x) =>
+        `<option value="${esc(x.flavor)}"${x === f ? ' selected' : ''}>${esc(x.label || x.flavor)}</option>`).join('')}</select></label>` : ''}</div>
+      <p class="muted small">${esc(t('The file: {name}', { name: f.name }))}</p>
+      ${inline ? '' : `<div class="btn-row"><button class="btn sm primary" type="button" data-cat-get>${t('Download')}</button>
+        <button class="btn sm" type="button" data-cat-close>${t('Cancel')}</button></div>`}`);
+  }
+  // Clicks and changes in a form with a picker. started(r): the download job, or {name, exists} when the file is there already.
+  function isoCatEvent(e, c, { redraw, started }) {
+    if (!c) return false;
+    if (e.type === 'change') {
+      if (e.target.matches('[data-cat-ver]')) { c.version = e.target.value; const f = isoCatFile(c); c.flavor = f ? f.flavor : ''; redraw(); return true; }
+      if (e.target.matches('[data-cat-flavor]')) { c.flavor = e.target.value; redraw(); return true; }
+      return false;
+    }
+    if (e.target.closest('[data-cat-open]')) { isoCatLoad(c, redraw); return true; }
+    if (e.target.closest('[data-cat-close]')) { c.open = false; redraw(); return true; }
+    const get = e.target.closest('[data-cat-get]');
+    if (get) {
+      get.disabled = true;
+      api.post('/api/vm-media/catalog', { os: c.os, version: c.version, flavor: c.flavor }).then((r) => { c.open = false; started(r); },
+        (ex) => { get.disabled = false; toast(ex.message, true); });
+      return true;
+    }
+    return false;
+  }
   const VM_PRESETS = [
     { id: 'windows', logo: 'microsoft-windows', label: 'Windows 10 or 11', sub: 'Installs itself: choose the ISO, a user name and a password.', mono: 'W', tone: 1 },
     { id: 'ubuntu', logo: 'ubuntu-linux', match: /ubuntu(?!.*server)/i, os: 'ubuntu', label: 'Ubuntu Desktop', sub: 'Installs itself: Linux with a desktop', name: 'Ubuntu', vcpus: 4, memoryGb: 4, diskGb: 40, page: 'https://ubuntu.com/download/desktop', mono: 'U', tone: 4 },
@@ -6209,7 +6262,6 @@
     { id: 'fedora', logo: 'fedora', match: /fedora/i, os: 'fedora', label: 'Fedora Workstation', sub: 'Installs itself: Linux with the newest software', name: 'Fedora', vcpus: 2, memoryGb: 4, diskGb: 40, page: 'https://fedoraproject.org/workstation/download', mono: 'F', tone: 1 },
     { id: 'mint', logo: 'linux-mint', match: /mint/i, os: 'linux', label: 'Linux Mint', sub: 'Linux that feels familiar after Windows', name: 'Linux-Mint', vcpus: 2, memoryGb: 4, diskGb: 40, page: 'https://linuxmint.com/download.php', mono: 'M', tone: 2 },
     { id: 'haos', logo: 'home-assistant', match: /haos|home.?assistant/i, os: 'haos', label: 'Home Assistant OS', sub: 'Downloads itself: home automation, ready to use', name: 'HomeAssistant', vcpus: 2, memoryGb: 4, page: 'https://www.home-assistant.io/installation/linux', mono: 'H', tone: 3 },
-    { id: 'truenas', logo: 'truenas-scale', match: /truenas/i, os: 'truenas', label: 'TrueNAS SCALE', sub: 'A storage server in a VM', name: 'TrueNAS', vcpus: 2, memoryGb: 8, diskGb: 32, mono: 'T', tone: 5 },
     { id: 'opnsense', logo: 'opnsense', match: /opnsense|pfsense/i, os: 'opnsense', label: 'OPNsense / pfSense', sub: 'Firewall and router', name: 'Firewall', vcpus: 2, memoryGb: 4, diskGb: 32, page: 'https://opnsense.org/download/', mono: 'O', tone: 3 },
     { id: 'custom', label: 'Other system', sub: 'Any ISO or disk file. You choose every setting.', mono: '+', tone: 0 },
   ];
@@ -6248,9 +6300,9 @@
   const AUTO_INSTALL = {
     windows: { label: 'Windows', name: 'Windows-11', vcpus: 4, mem: 8, disk: 80, min: [2, 4, 64], match: /win/i,
       page: 'https://www.microsoft.com/software-download/windows11', pageText: 'microsoft.com/software-download/windows11' },
-    ubuntu: { label: 'Ubuntu Desktop', name: 'Ubuntu', vcpus: 4, mem: 4, disk: 40, min: [2, 4, 25], match: /ubuntu(?!.*server)/i, profile: 'desktop', fetch: 'desktop',
+    ubuntu: { label: 'Ubuntu Desktop', name: 'Ubuntu', vcpus: 4, mem: 4, disk: 40, min: [2, 4, 25], match: /ubuntu(?!.*server)/i, profile: 'desktop',
       page: 'https://ubuntu.com/download/desktop', pageText: 'ubuntu.com/download/desktop' },
-    'ubuntu-server': { label: 'Ubuntu Server', name: 'Ubuntu-Server', vcpus: 2, mem: 2, disk: 25, min: [2, 2, 15], match: /ubuntu.*server/i, profile: 'server', fetch: 'server',
+    'ubuntu-server': { label: 'Ubuntu Server', name: 'Ubuntu-Server', vcpus: 2, mem: 2, disk: 25, min: [2, 2, 15], match: /ubuntu.*server/i, profile: 'server',
       page: 'https://ubuntu.com/download/server', pageText: 'ubuntu.com/download/server' },
     debian: { label: 'Debian', name: 'Debian', vcpus: 2, mem: 4, disk: 32, min: { desktop: [2, 2, 20], server: [1, 1, 10] }, match: /debian/i, profiles: true,
       page: 'https://www.debian.org/download', pageText: 'debian.org/download' },
@@ -6285,7 +6337,7 @@
         : t('{os} needs at least {cpus} vCPUs and {mem} GB memory.', { os: A.label, cpus: c, mem: m });
     };
     let upload = null; // {name, percent, detail, abort (an upload) or id (a job on the server)}
-    const ub = { open: false, loading: false, error: '', versions: null, version: '' }; // Ubuntu's ISOs to download
+    const cat = ISO_CATALOG.includes(kind) ? isoCat(kind, A.label) : null; // the disc (or for Home Assistant OS the image) to download
     const haImages = () => opts.images.filter((f) => !f.usedBy).sort((a, b) => (/haos/i.test(b.name) - /haos/i.test(a.name)) || a.name.localeCompare(b.name));
     if (isHa) st.image = (haImages()[0] || {}).name || '';
     const jobHtml = () => (upload ? `<div class="deb-job" role="status"><p class="small"><b>${esc(upload.label)}</b>${upload.percent != null ? ` <span class="muted" data-job-pct>${upload.percent}%</span>` : ''}
@@ -6305,7 +6357,7 @@
       upload = null;
       opts = await vmOptions().catch(() => opts);
       if (isHa) { st.haSrc = 'own'; st.image = name; } else st.source = name;
-      ub.open = false;
+      if (cat) cat.open = false;
       if ($('#winForm')) draw();
       toast(t('Ready: {name}', { name }));
     };
@@ -6324,29 +6376,6 @@
       upload = null; draw();
       if (j.state === 'failed') toast(tr(j.error) || t('Failed.'), true);
     };
-    const loadUbuntu = async () => {
-      ub.open = true; ub.loading = true; ub.error = ''; draw();
-      try {
-        const r = await api.get('/api/vm-media/ubuntu');
-        ub.versions = r.versions.filter((v) => v[A.fetch]);
-        ub.version = (ub.versions.find((v) => v.lts) || ub.versions[0] || {}).version || '';
-      } catch (e) { ub.error = e.message; }
-      ub.loading = false; if ($('#winForm')) { keep(); draw(); }
-    };
-    const ubuntuHtml = () => {
-      if (!A.fetch) return '';
-      if (!ub.open) return '';
-      if (ub.loading) return `<div class="win-fetch"><p class="muted small">${t('Looking for the Ubuntu versions…')}</p></div>`;
-      if (ub.error) return `<div class="win-fetch"><p class="small temp-bad">${esc(tr(ub.error))}</p><div class="btn-row"><button class="btn sm" type="button" data-win-fetch>${t('Try again')}</button>
-        <button class="btn sm" type="button" data-win-fetch-close>${t('Close')}</button></div></div>`;
-      const vs = ub.versions || [];
-      if (!vs.length) return `<div class="win-fetch"><p class="muted small">${t('No Ubuntu version can be downloaded now.')}</p></div>`;
-      return `<div class="win-fetch"><label class="fld"><span>${t('Version')} ${hint(t('LTS versions get updates for 5 years. The others get 9 months and are newer.'))}</span>
-          <select class="field" data-win-ubver>${vs.map((v) => `<option value="${esc(v.version)}"${v.version === ub.version ? ' selected' : ''}>${esc('Ubuntu ' + v.version + (v.lts ? ' LTS' : '') + ' (' + v.name + ')')}</option>`).join('')}</select>
-          <small>${esc(t('The file: {name}', { name: ((vs.find((v) => v.version === ub.version) || vs[0])[A.fetch] || {}).name || '' }))}</small></label>
-        <div class="btn-row"><button class="btn sm primary" type="button" data-win-ubget>${t('Download')}</button>
-          <button class="btn sm" type="button" data-win-fetch-close>${t('Cancel')}</button></div></div>`;
-    };
     const OUT = () => [isHa ? t('Home Assistant OS') : isWin ? t('Windows disc') : t('Installation disc'), isHa ? t('Name') : t('Account'),
       t('CPU and memory'), t('Storage'), t('USB and PCIe'), t('Network'), t('Check')];
     const LAST = 6;
@@ -6356,7 +6385,6 @@
       const f = $('#winForm'); if (!f) return;
       for (const k of ['source', 'name', 'user', 'password', 'repeat', 'locale', 'network', 'pool', 'image']) if (f.elements[k]) st[k] = f.elements[k].value;
       const ha = f.querySelector('input[name="haSrc"]:checked'); if (ha) st.haSrc = ha.value;
-      const uv = f.querySelector('[data-win-ubver]'); if (uv) ub.version = uv.value;
       for (const k of ['vcpus', 'memoryGb', 'diskGb']) if (f.elements[k]) st[k] = Number(f.elements[k].value);
       if (f.elements.autostart) st.autostart = f.elements.autostart.checked;
     };
@@ -6369,10 +6397,11 @@
           <p class="muted small">${t('There is nothing to install: when the VM has started, you set up Home Assistant in its own web page.')}</p>
           <div class="win-pools">
             <label class="choice-card"><input type="radio" name="haSrc" value="download"${st.haSrc === 'download' ? ' checked' : ''}>
-              <span><b>${t('Download the newest version')}</b><span class="muted small">${t('MajaOS downloads the image for VMs from GitHub (about 500 MB).')}</span></span></label>
+              <span><b>${t('Download from GitHub')}</b><span class="muted small">${t('MajaOS downloads the image for VMs (about 500 MB). The newest version, or one you choose.')}</span></span></label>
             <label class="choice-card"><input type="radio" name="haSrc" value="own"${st.haSrc === 'own' ? ' checked' : ''}>
               <span><b>${t('Use my own image')}</b><span class="muted small">${t('A .qcow2 image you downloaded yourself, for example an older version.')}</span></span></label>
           </div>
+          ${st.haSrc === 'download' ? isoCatHtml(cat, { inline: true }) : ''}
           ${st.haSrc === 'own' ? `${imgs.length ? `<label class="fld"><span>${t('Image')}</span><select class="field" name="image">${imgs.map((f) =>
             `<option value="${esc(f.name)}"${f.name === st.image ? ' selected' : ''}>${esc(f.name)} (${bytes(f.size)})</option>`).join('')}</select></label>`
             : `<p class="muted small">${t('There are no disk images in {dir} yet.', { dir: esc(opts.isoDir) })}</p>`}
@@ -6393,10 +6422,10 @@
             `<option value="${esc(f.name)}"${f.name === st.source ? ' selected' : ''}>${esc(f.name)} (${bytes(f.size)})</option>`).join('')}</select></label>`
             : `<p class="muted small">${t('There are no ISO files in {dir} yet.', { dir: esc(opts.isoDir) })}</p>`}
           <div class="btn-row"><button class="btn sm" type="button" data-win-upload${upload || opts.isoDirMissing ? ' disabled' : ''}>${t('Upload…')}</button>
-            ${A.fetch ? `<button class="btn sm" type="button" data-win-fetch${upload || ub.open || opts.isoDirMissing ? ' disabled' : ''}>${t('Download from Ubuntu…')}</button>` : ''}
+            ${cat ? `<button class="btn sm" type="button" data-cat-open${upload || cat.open || opts.isoDirMissing ? ' disabled' : ''}>${esc(t('Download {os}…', { os: A.label }))}</button>` : ''}
             <input type="file" data-win-file hidden accept=".iso">
             ${isWin ? '' : `<button type="button" class="link-btn" data-win-manual>${t('Install it yourself')}</button>`}</div>
-          ${ubuntuHtml()}${jobHtml()}`;
+          ${cat ? isoCatHtml(cat) : ''}${jobHtml()}`;
       }
       if (st.step === 1 && isHa) {
         return `<h3 class="wz-q">${t('What is the VM called?')}</h3>
@@ -6473,7 +6502,7 @@
       const size = isHa ? t('{cpus} vCPUs · {mem} GB memory', { cpus: st.vcpus, mem: st.memoryGb })
         : t('{cpus} vCPUs · {mem} GB memory · {disk} GB disk', { cpus: st.vcpus, mem: st.memoryGb, disk: st.diskGb });
       return `<h3 class="wz-q">${t('Ready to install')}</h3>
-        <dl class="facts wz-review">${isHa ? row(t('System'), st.haSrc === 'own' ? st.image : t('The newest Home Assistant OS')) : row(isWin ? t('Windows disc') : t('Installation disc'), st.source)}${row(t('Name of the VM'), st.name)}
+        <dl class="facts wz-review">${isHa ? row(t('System'), st.haSrc === 'own' ? st.image : (isoCatVersion(cat) || {}).label || t('The newest Home Assistant OS')) : row(isWin ? t('Windows disc') : t('Installation disc'), st.source)}${row(t('Name of the VM'), st.name)}
           ${isHa ? '' : row(t('User name'), st.user)}${isWin && !st.password ? row(t('Password'), t('No password: Windows signs in by itself')) : ''}
           ${isWin ? row(t('Edition'), st.edition === 'home' ? 'Windows Home' : 'Windows Pro') : A.profiles ? row(t('Kind'), st.profile === 'server' ? t('Server') : t('Desktop')) : ''}
           ${isHa ? '' : row(t('Keyboard and region'), (WIN_LOCALES.find(([v]) => v === st.locale) || [, st.locale])[1])}
@@ -6511,10 +6540,12 @@
       return '';
     };
     draw();
+    if (isHa) isoCatLoad(cat, () => { if ($('#winForm')) { keep(); draw(); } });
     body.addEventListener('change', (e) => {
       if (e.target.matches('[data-dev]')) { if (e.target.checked) st.devs.add(e.target.dataset.dev); else st.devs.delete(e.target.dataset.dev); return; }
       if (e.target.matches('[data-win-show]')) { $$('input[name="password"],input[name="repeat"]', body).forEach((i) => { i.type = e.target.checked ? 'text' : 'password'; }); return; }
-      if (e.target.name === 'haSrc' || e.target.matches('[data-win-ubver]')) { keep(); draw(); return; }
+      if (e.target.name === 'haSrc') { keep(); draw(); if (st.haSrc === 'download' && cat && !cat.versions && !cat.loading) isoCatLoad(cat, () => { keep(); draw(); }); return; }
+      if (isoCatEvent(e, cat, { redraw: () => { keep(); draw(); }, started: () => {} })) return;
       if (!e.target.matches('[data-win-file]')) return;
       const file = e.target.files[0]; e.target.value = ''; if (!file) return;
       keep();
@@ -6536,17 +6567,10 @@
         else if (upload.id) { api.del('/api/vm-media/jobs/' + upload.id).catch(() => {}); upload = null; keep(); draw(); }
         return;
       }
-      if (e.target.closest('[data-win-fetch]')) { keep(); loadUbuntu(); return; }
-      if (e.target.closest('[data-win-fetch-close]')) { keep(); ub.open = false; draw(); return; }
-      if (e.target.closest('[data-win-ubget]')) {
-        keep();
-        const b = e.target.closest('[data-win-ubget]'); b.disabled = true;
-        api.post('/api/vm-media/ubuntu', { version: ub.version, flavor: A.fetch }).then((r) => {
-          if (r.exists) { arrived(r.name); return; }
-          ub.open = false; upload = { id: r.id, label: t('Downloading {name}…', { name: r.name || t('the file') }), percent: null, detail: '' }; draw(); followJob(r.id);
-        }, (ex) => { b.disabled = false; toast(ex.message, true); });
-        return;
-      }
+      if (isoCatEvent(e, cat, { redraw: () => { keep(); draw(); }, started: (r) => {
+        if (r.exists) { arrived(r.name); return; }
+        upload = { id: r.id, label: t('Downloading {name}…', { name: r.name || t('the file') }), percent: null, detail: '' }; keep(); draw(); followJob(r.id);
+      } })) return;
       if (e.target.closest('[data-win-manual]')) { vmCreateWindow(VM_PRESETS.find((p) => p.id === kind) || null); return; }
       const ed = e.target.closest('[data-win-edition]');
       if (ed) { keep(); st.edition = ed.dataset.winEdition; draw(); return; }
@@ -6564,7 +6588,8 @@
       btn.disabled = true; btn.textContent = t('Creating the VM…'); err.textContent = '';
       const common = { name: st.name.trim(), network: st.network, vcpus: st.vcpus, memoryGb: st.memoryGb, pool: st.pool || null, hostdevs: [...st.devs] };
       try {
-        if (isHa) await api.post('/api/vm-install', { ...common, os: 'haos', autostart: st.autostart, source: st.haSrc === 'own' ? st.image : undefined });
+        if (isHa) await api.post('/api/vm-install', { ...common, os: 'haos', autostart: st.autostart, source: st.haSrc === 'own' ? st.image : undefined,
+          version: st.haSrc === 'download' && cat.versions ? cat.version : undefined });
         else if (isWin) {
           await api.post('/api/vm-install', { ...common, source: st.source, user: st.user.trim(), password: st.password, edition: st.edition,
             locale: st.locale, diskGb: st.diskGb });
@@ -7177,6 +7202,7 @@
     const presetName = preset && preset.name ? freeName(preset.name) : '';
     // The file can also come from an upload, a link (a job on the server) or anywhere on a pool (pick = {path, name, size, kind}).
     let pick = null, srcJob = null, inPlace = false;
+    const cat = preset && ISO_CATALOG.includes(preset.id) && preset.id !== 'haos' ? isoCat(preset.id, preset.id === 'opnsense' ? 'OPNsense' : preset.label) : null;
     const draw = (keep) => {
       const k = vmOs(osId), fam = VM_FAMILY[k.family];
       const pre = preset && preset.os === osId ? preset : null; // the shortcut's sizes, as long as its system stays chosen
@@ -7212,18 +7238,20 @@
             <div class="btn-row vm-src-btns">
               <button class="btn sm" type="button" data-src-upload${opts.isoDirMissing || srcJob ? ' disabled' : ''}>${t('Upload…')}</button>
               <button class="btn sm" type="button" data-src-link${opts.isoDirMissing || srcJob ? ' disabled' : ''}>${t('From a link…')}</button>
+              ${cat && media === 'iso' ? `<button class="btn sm" type="button" data-cat-open${opts.isoDirMissing || srcJob || cat.open ? ' disabled' : ''}>${esc(t('Download {os}…', { os: t(cat.label) }))}</button>` : ''}
               <button class="btn sm" type="button" data-src-browse${srcJob ? ' disabled' : ''}>${t('Choose on the server…')}</button>
-              <input type="file" data-src-file hidden accept="${media === 'disk' ? '.qcow2,.img,.raw,.vmdk,.vhdx,.vdi,.xz,.gz,.zip' : '.iso,.xz,.gz,.zip'}">
+              <input type="file" data-src-file hidden accept="${media === 'disk' ? '.qcow2,.img,.raw,.vmdk,.vhdx,.vdi,.xz,.gz,.bz2,.zip' : '.iso,.xz,.gz,.bz2,.zip'}">
             </div>
             <div class="vm-src-link" data-src-linkform hidden>
               <input class="field" type="url" data-src-url placeholder="https://…" aria-label="${t('Link to the file')}" spellcheck="false" autocomplete="off">
               <button class="btn sm primary" type="button" data-src-get>${t('Download')}</button>
               <button class="btn sm" type="button" data-src-linkcancel>${t('Cancel')}</button>
             </div>
+            ${cat && media === 'iso' ? isoCatHtml(cat) : ''}
             <div data-src-job></div>
             <div class="vm-browse" data-src-browser hidden></div>
             <small>${pick ? t('On the server') + dirLink(pick.path.slice(0, pick.path.lastIndexOf('/'))) : t('From {dir}', { dir: esc(opts.isoDir) }) + (opts.isoDirMissing ? '' : dirLink(opts.isoDir))}
-              ${hint(t('Upload and From a link put the file in {dir}. Packed files (.xz, .gz, .zip) are unpacked there.', { dir: opts.isoDir }))}</small></div>
+              ${hint(t('Upload and From a link put the file in {dir}. Packed files (.xz, .gz, .bz2, .zip) are unpacked there.', { dir: opts.isoDir }))}</small></div>
           ${media === 'disk' ? `<label class="check"><input type="checkbox" name="inPlace"${inPlace ? ' checked' : ''}> ${t('Use the file as it is (no copy)')}
             ${hint(t('The file itself becomes the VM\'s disk: no copy and no extra space, but the VM changes it. Removing the VM keeps the file. Only qcow2 and raw files. Without this, MajaOS makes a qcow2 copy and leaves the file untouched.'))}</label>` : ''}
           ${(() => { const v = { name: keep ? keep.name : presetName, vcpus: (pre && pre.vcpus) || k.vcpus, memory: ((pre && pre.memoryGb) || k.memoryGb) * 1073741824,
@@ -7317,7 +7345,12 @@
         ${d.path && !files.length && !d.dirs.length ? `<p class="muted small">${t(media === 'iso' ? 'No ISO files in this folder.' : 'No disk files in this folder.')}</p>` : ''}
         ${!d.path && !d.roots.length ? `<p class="muted small">${t('There are no pools yet.')}</p>` : ''}`;
     };
+    const catStarted = (r) => {
+      if (r.exists) { arrived(r.name); return; }
+      srcJob = { id: r.id, label: t('Downloading {name}…', { name: r.name || t('the file') }), percent: null }; redraw(); followJob(r.id);
+    };
     body.addEventListener('change', (e) => {
+      if (isoCatEvent(e, cat, { redraw: () => redraw(), started: catStarted })) return;
       if (e.target.matches('[data-src-file]')) { const f = e.target.files[0]; e.target.value = ''; if (f) startUpload(f); return; }
       if (e.target.name === 'inPlace') { inPlace = e.target.checked; return; }
       if (e.target.name !== 'os') return;
@@ -7331,6 +7364,7 @@
       if (e.key === 'Enter' && e.target.matches('[data-src-url]')) { e.preventDefault(); $('[data-src-get]').click(); }
     });
     body.addEventListener('click', async (e) => {
+      if (isoCatEvent(e, cat, { redraw: () => redraw(), started: catStarted })) return;
       const linkForm = $('[data-src-linkform]');
       if (e.target.closest('[data-src-upload]')) return $('[data-src-file]').click();
       if (e.target.closest('[data-src-link]')) { linkForm.hidden = false; $('[data-src-url]').focus(); return; }

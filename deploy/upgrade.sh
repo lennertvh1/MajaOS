@@ -4,7 +4,7 @@
 set -eu
 export DEBIAN_FRONTEND=noninteractive
 
-NEEDED="curl gnupg smartmontools pciutils usbutils bridge-utils ifenslave samba systemd-timesyncd rsync rclone nut xz-utils unzip hdparm wireguard-tools xorriso"
+NEEDED="curl gnupg smartmontools pciutils usbutils bridge-utils ifenslave samba systemd-timesyncd rsync rclone nut xz-utils unzip bzip2 hdparm wireguard-tools xorriso"
 MISSING=""
 for p in $NEEDED; do dpkg -s "$p" >/dev/null 2>&1 || MISSING="$MISSING $p"; done
 if [ -n "$MISSING" ]; then

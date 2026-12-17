@@ -47,6 +47,7 @@ const vms = require('./lib/vms');
 const vmmedia = require('./lib/vmmedia');
 const wininstall = require('./lib/wininstall');
 const linuxinstall = require('./lib/linuxinstall');
+const isocatalog = require('./lib/isocatalog');
 const jobs = require('./lib/jobs');
 const storage = require('./lib/storage');
 const appstore = require('./lib/appstore');
@@ -523,12 +524,12 @@ async function handleApi(req, res, url) {
     req.audit = { target: String(body.url || '').slice(0, 300) };
     return sendJson(res, 200, await vmmedia.download(body));
   }
-  // Ubuntu's ISOs to download, per version (lib/linuxinstall.js).
-  if (p === '/api/vm-media/ubuntu' && method === 'GET') return sendJson(res, 200, await linuxinstall.ubuntuVersions());
-  if (p === '/api/vm-media/ubuntu' && method === 'POST') {
+  // Installation discs to download, per system and version (lib/isocatalog.js).
+  if (p === '/api/vm-media/catalog' && method === 'GET') return sendJson(res, 200, await isocatalog.versions(url.searchParams.get('os') || ''));
+  if (p === '/api/vm-media/catalog' && method === 'POST') {
     const body = await readBody(req);
-    req.audit = { target: 'Ubuntu ' + String(body.version || '') };
-    return sendJson(res, 200, await linuxinstall.downloadUbuntu(body));
+    req.audit = { target: String(body.os || '') + ' ' + String(body.version || '') };
+    return sendJson(res, 200, await isocatalog.download(body));
   }
   if (p === '/api/vm-media/jobs' && method === 'GET') return sendJson(res, 200, vmmedia.listJobs());
   if ((m = p.match(/^\/api\/vm-media\/jobs\/([0-9a-f]{12})$/))) {
