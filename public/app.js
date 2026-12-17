@@ -1432,7 +1432,7 @@
     vms.forEach((v) => {
       const sub = $(`[data-vm-menu="${CSS.escape(v.id)}"] .sx-vm-sub`, grid); if (!sub) return;
       const kind = vmKind(v.state), ip = v.ips && v.ips[0];
-      sub.textContent = v.install && !v.install.done ? t('Installing Windows…')
+      sub.textContent = v.install && !v.install.done ? (v.install.kind && v.install.kind !== 'windows' ? t('Installing…') : t('Installing Windows…'))
         : kind === 'on' || kind === 'paused' ? ['CPU ' + vmCpuText(v), vmRamText(v), ip].filter(Boolean).join(' · ') : vmPendingText(v) || vmStateText(v.state);
     });
   }
@@ -6064,7 +6064,9 @@
         <span class="pill ${VM_PILL[kind]}">${esc(vmStateText(v.state))}</span>
       </header>
       ${v.description ? `<p class="vm-desc">${esc(tr(v.description))}</p>` : ''}
-      ${v.install && !v.install.done ? `<p class="vm-install"><span>${esc(t('Installing Windows: {step}', { step: t(WIN_STEP[v.install.step] || 'Copying Windows files') }))}</span>
+      ${v.install && !v.install.done ? `<p class="vm-install"><span>${esc(v.install.kind && v.install.kind !== 'windows'
+        ? t('Installing {os}: {step}', { os: (AUTO_INSTALL[v.install.kind] || {}).label || '', step: t(stepText(v.install.kind, v.install.step) || 'Installing the system') })
+        : t('Installing Windows: {step}', { step: t(WIN_STEP[v.install.step] || 'Copying Windows files') }))}</span>
         <button class="btn sm" type="button" data-win-progress="${esc(v.id)}">${t('Progress')}</button></p>` : ''}
       ${live ? `<div class="vm-meters">${meterHtml('CPU', vmCpuPct(v), vmCpuText(v))}${meterHtml('RAM', vmRamPct(v), vmRamText(v))}</div>` : ''}
       <p class="vm-specs">${esc(vmSpecs(v))}</p>
@@ -6201,12 +6203,12 @@
   const VM_LOGO_CDN = 'https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/svg/';
   const VM_PRESETS = [
     { id: 'windows', logo: 'microsoft-windows', label: 'Windows 10 or 11', sub: 'Installs itself: choose the ISO, a user name and a password.', mono: 'W', tone: 1 },
-    { id: 'ubuntu', logo: 'ubuntu-linux', match: /ubuntu(?!.*server)/i, os: 'ubuntu', label: 'Ubuntu Desktop', sub: 'Linux with a desktop', name: 'Ubuntu', vcpus: 4, memoryGb: 4, diskGb: 40, page: 'https://ubuntu.com/download/desktop', mono: 'U', tone: 4 },
-    { id: 'ubuntu-server', logo: 'ubuntu-linux', match: /ubuntu.*server/i, os: 'ubuntu', label: 'Ubuntu Server', sub: 'Linux for services, without a desktop', name: 'Ubuntu-Server', vcpus: 2, memoryGb: 2, diskGb: 25, page: 'https://ubuntu.com/download/server', mono: 'U', tone: 4 },
-    { id: 'debian', logo: 'debian-linux', match: /debian/i, os: 'debian', label: 'Debian', sub: 'Stable Linux, with or without a desktop', name: 'Debian', vcpus: 2, memoryGb: 2, diskGb: 32, page: 'https://www.debian.org/download', mono: 'D', tone: 5 },
-    { id: 'fedora', logo: 'fedora', match: /fedora/i, os: 'fedora', label: 'Fedora Workstation', sub: 'Linux with the newest software', name: 'Fedora', vcpus: 2, memoryGb: 4, diskGb: 40, page: 'https://fedoraproject.org/workstation/download', mono: 'F', tone: 1 },
+    { id: 'ubuntu', logo: 'ubuntu-linux', match: /ubuntu(?!.*server)/i, os: 'ubuntu', label: 'Ubuntu Desktop', sub: 'Installs itself: Linux with a desktop', name: 'Ubuntu', vcpus: 4, memoryGb: 4, diskGb: 40, page: 'https://ubuntu.com/download/desktop', mono: 'U', tone: 4 },
+    { id: 'ubuntu-server', logo: 'ubuntu-linux', match: /ubuntu.*server/i, os: 'ubuntu', label: 'Ubuntu Server', sub: 'Installs itself: Linux for services, without a desktop', name: 'Ubuntu-Server', vcpus: 2, memoryGb: 2, diskGb: 25, page: 'https://ubuntu.com/download/server', mono: 'U', tone: 4 },
+    { id: 'debian', logo: 'debian-linux', match: /debian/i, os: 'debian', label: 'Debian', sub: 'Installs itself: stable Linux, with or without a desktop', name: 'Debian', vcpus: 2, memoryGb: 2, diskGb: 32, page: 'https://www.debian.org/download', mono: 'D', tone: 5 },
+    { id: 'fedora', logo: 'fedora', match: /fedora/i, os: 'fedora', label: 'Fedora Workstation', sub: 'Installs itself: Linux with the newest software', name: 'Fedora', vcpus: 2, memoryGb: 4, diskGb: 40, page: 'https://fedoraproject.org/workstation/download', mono: 'F', tone: 1 },
     { id: 'mint', logo: 'linux-mint', match: /mint/i, os: 'linux', label: 'Linux Mint', sub: 'Linux that feels familiar after Windows', name: 'Linux-Mint', vcpus: 2, memoryGb: 4, diskGb: 40, page: 'https://linuxmint.com/download.php', mono: 'M', tone: 2 },
-    { id: 'haos', logo: 'home-assistant', match: /haos|home.?assistant/i, os: 'haos', label: 'Home Assistant OS', sub: 'Home automation, from its disk file', name: 'HomeAssistant', vcpus: 2, memoryGb: 4, page: 'https://www.home-assistant.io/installation/linux', mono: 'H', tone: 3 },
+    { id: 'haos', logo: 'home-assistant', match: /haos|home.?assistant/i, os: 'haos', label: 'Home Assistant OS', sub: 'Downloads itself: home automation, ready to use', name: 'HomeAssistant', vcpus: 2, memoryGb: 4, page: 'https://www.home-assistant.io/installation/linux', mono: 'H', tone: 3 },
     { id: 'truenas', logo: 'truenas-scale', match: /truenas/i, os: 'truenas', label: 'TrueNAS SCALE', sub: 'A storage server in a VM', name: 'TrueNAS', vcpus: 2, memoryGb: 8, diskGb: 32, mono: 'T', tone: 5 },
     { id: 'opnsense', logo: 'opnsense', match: /opnsense|pfsense/i, os: 'opnsense', label: 'OPNsense / pfSense', sub: 'Firewall and router', name: 'Firewall', vcpus: 2, memoryGb: 4, diskGb: 32, page: 'https://opnsense.org/download/', mono: 'O', tone: 3 },
     { id: 'custom', label: 'Other system', sub: 'Any ISO or disk file. You choose every setting.', mono: '+', tone: 0 },
@@ -6227,7 +6229,7 @@
     const b = e.target.closest('[data-vm-kind]'); if (!b) return;
     d.close();
     const p = VM_PRESETS.find((x) => x.id === b.dataset.vmKind);
-    if (p.id === 'windows') winInstallWindow(); else vmCreateWindow(p.os ? p : null);
+    if (AUTO_INSTALL[p.id]) winInstallWindow(p.id); else vmCreateWindow(p.os ? p : null);
   });
   $('#vmNew').addEventListener('click', newVmChooser);
 
@@ -6236,24 +6238,55 @@
     ['de-DE', 'Deutsch (Deutschland)'], ['en-GB', 'English (United Kingdom)'], ['en-US', 'English (United States)'], ['es-ES', 'Español (España)']];
   const WIN_STEP = { prepare: 'Preparing the VM and the answer file', boot: 'Starting from the Windows disc', copy: 'Copying Windows files',
     setup: 'Installing devices and setting up your account', ready: 'Signing in for the first time and cleaning up' };
+  // Linux (lib/linuxinstall.js) and Home Assistant OS go through the same wizard and steps.
+  const LINUX_STEP = { prepare: 'Preparing the VM and the answer file', boot: 'Starting the installer', copy: 'Installing the system',
+    setup: 'Starting for the first time', ready: 'Ready' };
+  const HAOS_STEP = { prepare: 'Downloading Home Assistant OS', boot: 'Starting Home Assistant', ready: 'Ready' };
+  const stepText = (kind, id) => (kind === 'haos' ? HAOS_STEP : kind && kind !== 'windows' ? LINUX_STEP : WIN_STEP)[id];
+  /* The systems that install by themselves. min: [vCPUs, GB memory, GB disk] (per profile when it has profiles);
+     match: the ISO picked first; page: where to get the ISO. */
+  const AUTO_INSTALL = {
+    windows: { label: 'Windows', name: 'Windows-11', vcpus: 4, mem: 8, disk: 80, min: [2, 4, 64], match: /win/i,
+      page: 'https://www.microsoft.com/software-download/windows11', pageText: 'microsoft.com/software-download/windows11' },
+    ubuntu: { label: 'Ubuntu Desktop', name: 'Ubuntu', vcpus: 4, mem: 4, disk: 40, min: [2, 4, 25], match: /ubuntu(?!.*server)/i, profile: 'desktop',
+      page: 'https://ubuntu.com/download/desktop', pageText: 'ubuntu.com/download/desktop' },
+    'ubuntu-server': { label: 'Ubuntu Server', name: 'Ubuntu-Server', vcpus: 2, mem: 2, disk: 25, min: [2, 2, 15], match: /ubuntu.*server/i, profile: 'server',
+      page: 'https://ubuntu.com/download/server', pageText: 'ubuntu.com/download/server' },
+    debian: { label: 'Debian', name: 'Debian', vcpus: 2, mem: 4, disk: 32, min: { desktop: [2, 2, 20], server: [1, 1, 10] }, match: /debian/i, profiles: true,
+      page: 'https://www.debian.org/download', pageText: 'debian.org/download' },
+    fedora: { label: 'Fedora', name: 'Fedora', vcpus: 2, mem: 4, disk: 40, min: { desktop: [2, 4, 25], server: [2, 2, 15] }, match: /fedora/i, profiles: true,
+      page: 'https://fedoraproject.org/server/download', pageText: 'fedoraproject.org/server/download', note: 'Use the Fedora Server or Everything (netinstall) ISO: the Workstation Live ISO can\'t install by itself. MajaOS installs the Workstation desktop from there when you choose Desktop.' },
+    haos: { label: 'Home Assistant OS', name: 'HomeAssistant', vcpus: 2, mem: 4, min: [2, 2, 0], noDisc: true },
+  };
   const winLocaleGuess = () => {
     const langs = (navigator.languages || [navigator.language || 'en-US']).map(String);
     for (const l of langs) { const hit = WIN_LOCALES.find(([v]) => v.toLowerCase() === l.toLowerCase()); if (hit) return hit[0]; }
     for (const l of langs) { const hit = WIN_LOCALES.find(([v]) => v.slice(0, 2) === l.slice(0, 2).toLowerCase()); if (hit) return hit[0]; }
     return 'en-US';
   };
-  async function winInstallWindow() {
-    openWindow(t('Install Windows'), `<p class="lead">${t('Loading…')}</p>`);
+  async function winInstallWindow(kind = 'windows') {
+    const A = AUTO_INSTALL[kind] || AUTO_INSTALL.windows;
+    const isWin = kind === 'windows', isHa = kind === 'haos';
+    const title = isWin ? t('Install Windows') : t('Install {os}', { os: A.label });
+    openWindow(title, `<p class="lead">${t('Loading…')}</p>`);
     let opts;
     try { opts = await vmOptions(); } catch (e) { $('#winBody').innerHTML = `<p class="lead">${esc(e.message)}</p>`; return; }
-    const winIsos = () => opts.isos.filter((f) => /win/i.test(f.name));
+    const matching = () => opts.isos.filter((f) => A.match && A.match.test(f.name));
     const taken = (n) => (S.vms || []).some((v) => v.name.toLowerCase() === n.trim().toLowerCase());
-    let free = 'Windows-11'; for (let i = 2; taken(free); i++) free = 'Windows-11-' + i;
-    const st = { step: 0, source: (winIsos()[0] || opts.isos[0] || {}).name || '', name: free, user: '', password: '', repeat: '', edition: 'pro',
-      locale: winLocaleGuess(), network: opts.network, vcpus: Math.min(4, opts.maxVcpus), memoryGb: Math.min(8, Math.floor(opts.maxMemory / 1073741824 / 2) || 4), diskGb: 80,
+    let free = A.name; for (let i = 2; taken(free); i++) free = A.name + '-' + i;
+    const st = { step: 0, source: (matching()[0] || (isWin ? opts.isos[0] : null) || {}).name || '', name: free, user: '', password: '', repeat: '', edition: 'pro',
+      profile: A.profile || 'desktop', autostart: true,
+      locale: winLocaleGuess(), network: opts.network, vcpus: Math.min(A.vcpus, opts.maxVcpus), memoryGb: Math.min(A.mem, Math.floor(opts.maxMemory / 1073741824 / 2) || 4), diskGb: A.disk || 0,
       pool: opts.vmPool || ((opts.pools || [])[0] || {}).name || '', devs: new Set() };
+    const mins = () => (Array.isArray(A.min) ? A.min : A.min[st.profile]);
+    const minText = () => {
+      const [c, m, d] = mins();
+      return d ? t('{os} needs at least {cpus} vCPUs, {mem} GB memory and a disk of {disk} GB.', { os: A.label, cpus: c, mem: m, disk: d })
+        : t('{os} needs at least {cpus} vCPUs and {mem} GB memory.', { os: A.label, cpus: c, mem: m });
+    };
     let upload = null; // {name, percent, abort}
-    const OUT = () => [t('Windows disc'), t('Account'), t('CPU and memory'), t('Storage'), t('USB and PCIe'), t('Network'), t('Check')];
+    const OUT = () => [isHa ? t('Home Assistant OS') : isWin ? t('Windows disc') : t('Installation disc'), isHa ? t('Name') : t('Account'),
+      t('CPU and memory'), t('Storage'), t('USB and PCIe'), t('Network'), t('Check')];
     const LAST = 6;
     const devName = (k) => { const d = [...opts.usb, ...opts.pci].find((x) => x.key === k); return d ? d.name : k.replace(/^(usb|pci):/, ''); };
     const body = $('#winBody');
@@ -6261,20 +6294,53 @@
       const f = $('#winForm'); if (!f) return;
       for (const k of ['source', 'name', 'user', 'password', 'repeat', 'locale', 'network', 'pool']) if (f.elements[k]) st[k] = f.elements[k].value;
       for (const k of ['vcpus', 'memoryGb', 'diskGb']) if (f.elements[k]) st[k] = Number(f.elements[k].value);
+      if (f.elements.autostart) st.autostart = f.elements.autostart.checked;
     };
+    const seg = (name, list, value) => `<div class="seg kind-seg" role="radiogroup">${list.map(([v, label]) =>
+      `<button type="button" role="radio" aria-checked="${v === value}" data-win-${name}="${v}">${esc(label)}</button>`).join('')}</div>`;
     const pageHtml = () => {
+      if (st.step === 0 && isHa) {
+        return `<h3 class="wz-q">${t('Home Assistant OS, ready to use')}</h3>
+          <p class="muted small">${t('MajaOS downloads the newest Home Assistant OS for VMs from GitHub and makes the VM with it. There is nothing to install: when it has started, you set up Home Assistant in its own web page.')}</p>
+          <p class="muted small">${t('Already have the image? Choose Install it yourself and pick the file.')} <button type="button" class="link-btn" data-win-manual>${t('Install it yourself')}</button></p>`;
+      }
       if (st.step === 0) {
         const list = opts.isos;
-        return `<h3 class="wz-q">${t('Which Windows disc do you want to use?')}</h3>
-          <p class="muted small">${t('Download the ISO of Windows 11 from Microsoft and upload it here. MajaOS answers every question of the installation for you.')}
-            <a href="https://www.microsoft.com/software-download/windows11" target="_blank" rel="noopener">microsoft.com/software-download/windows11</a></p>
+        return `<h3 class="wz-q">${isWin ? t('Which Windows disc do you want to use?') : t('Which installation disc of {os} do you want to use?', { os: A.label })}</h3>
+          <p class="muted small">${isWin ? t('Download the ISO of Windows 11 from Microsoft and upload it here. MajaOS answers every question of the installation for you.')
+            : t('Download the ISO of {os} and upload it here. MajaOS answers every question of the installation for you.', { os: A.label })}
+            <a href="${esc(A.page)}" target="_blank" rel="noopener">${esc(A.pageText)}</a></p>
+          ${A.note ? `<p class="explain small">${esc(t(A.note))}</p>` : ''}
           ${list.length ? `<label class="fld"><span>${t('Installation ISO')}</span><select class="field" name="source">${list.map((f) =>
             `<option value="${esc(f.name)}"${f.name === st.source ? ' selected' : ''}>${esc(f.name)} (${bytes(f.size)})</option>`).join('')}</select></label>`
             : `<p class="muted small">${t('There are no ISO files in {dir} yet.', { dir: esc(opts.isoDir) })}</p>`}
           <div class="btn-row"><button class="btn sm" type="button" data-win-upload${upload || opts.isoDirMissing ? ' disabled' : ''}>${t('Upload…')}</button>
-            <input type="file" data-win-file hidden accept=".iso"></div>
+            <input type="file" data-win-file hidden accept=".iso">
+            ${isWin ? '' : `<button type="button" class="link-btn" data-win-manual>${t('Install it yourself')}</button>`}</div>
           ${upload ? `<div class="deb-job" role="status"><p class="small"><b>${esc(t('Uploading {name}…', { name: upload.name }))}</b> <span class="muted">${upload.percent}%</span></p>
             <div class="bar"><span style="width:${upload.percent}%"></span></div><button class="btn sm" type="button" data-win-stop>${t('Stop')}</button></div>` : ''}`;
+      }
+      if (st.step === 1 && isHa) {
+        return `<h3 class="wz-q">${t('What is the VM called?')}</h3>
+          <label class="fld"><span>${t('Name of the VM')}</span><input class="field" name="name" maxlength="63" required autocomplete="off" value="${esc(st.name)}"></label>
+          <label class="check"><input type="checkbox" name="autostart"${st.autostart ? ' checked' : ''}> ${t('Start automatically when the server starts')}</label>`;
+      }
+      if (st.step === 1 && !isWin) {
+        return `<h3 class="wz-q">${t('Who signs in to {os}?', { os: A.label })}</h3>
+          <label class="fld"><span>${t('Name of the VM')} ${hint(t('The VM\'s name in lowercase is also the computer name in your network.'))}</span><input class="field" name="name" maxlength="63" required autocomplete="off" value="${esc(st.name)}"></label>
+          <div class="fld-row">
+            <label class="fld"><span>${t('User name')} ${hint(t('Your account in the VM. It may use sudo; root can\'t sign in. Lowercase letters, digits, - and _.'))}</span>
+              <input class="field" name="user" maxlength="32" required autocomplete="off" spellcheck="false" autocapitalize="off" value="${esc(st.user)}"></label>
+            <label class="fld"><span>${t('Keyboard and region')}</span><select class="field" name="locale">${WIN_LOCALES.map(([v, label]) =>
+              `<option value="${v}"${v === st.locale ? ' selected' : ''}>${esc(label)}</option>`).join('')}</select></label>
+          </div>
+          <div class="fld-row">
+            <label class="fld"><span>${t('Password')}</span><input class="field" name="password" type="password" autocomplete="new-password" minlength="8" value="${esc(st.password)}"></label>
+            <label class="fld"><span>${t('Repeat the password')}</span><input class="field" name="repeat" type="password" autocomplete="new-password" value="${esc(st.repeat)}"></label>
+          </div>
+          <label class="check"><input type="checkbox" data-win-show> ${t('Show the password')}</label>
+          ${A.profiles ? `<div class="fld"><span>${t('Kind')} ${hint(t('Desktop: with a graphical desktop, to use in the console. Server: no desktop, lighter, for services you reach over the network (SSH is on).'))}</span>
+            ${seg('profile', [['desktop', t('Desktop')], ['server', t('Server')]], st.profile)}</div>` : ''}`;
       }
       if (st.step === 1) {
         return `<h3 class="wz-q">${t('Who signs in to Windows?')}</h3>
@@ -6290,32 +6356,33 @@
             <label class="fld"><span>${t('Repeat the password')}</span><input class="field" name="repeat" type="password" autocomplete="new-password" value="${esc(st.repeat)}"></label>
           </div>
           <label class="check"><input type="checkbox" data-win-show> ${t('Show the password')}</label>
-          <div class="fld"><span>${t('Edition')} ${hint(t('With Pro, MajaOS turns on Remote Desktop, so you can work in the VM from another computer with an RDP file. Home can\'t be reached that way. Remote Desktop also needs a password on the account.'))}</span><div class="seg kind-seg" role="radiogroup" aria-label="${t('Edition')}">${[['pro', 'Windows Pro'], ['home', 'Windows Home']].map(([v, label]) =>
-            `<button type="button" role="radio" aria-checked="${v === st.edition}" data-win-edition="${v}">${esc(label)}</button>`).join('')}</div>
+          <div class="fld"><span>${t('Edition')} ${hint(t('With Pro, MajaOS turns on Remote Desktop, so you can work in the VM from another computer with an RDP file. Home can\'t be reached that way. Remote Desktop also needs a password on the account.'))}</span>${seg('edition', [['pro', 'Windows Pro'], ['home', 'Windows Home']], st.edition)}
             <small>${t('Activate Windows afterwards with your own product key or digital license.')}</small></div>`;
       }
       if (st.step === 2) {
+        const [c, m] = mins();
         return `<h3 class="wz-q">${t('How much CPU and memory does the VM get?')}</h3>
-          ${cpuSliderHtml({ value: st.vcpus, opts, min: 2 })}
-          ${memSliderHtml({ value: st.memoryGb, opts, self: st.name, min: 4, step: 1 })}
-          <p class="muted small">${t('Windows 11 needs at least 2 vCPUs and 4 GB memory.')}</p>`;
+          ${cpuSliderHtml({ value: st.vcpus, opts, min: c })}
+          ${memSliderHtml({ value: st.memoryGb, opts, self: st.name, min: m, step: 1 })}
+          <p class="muted small">${esc(minText())}</p>`;
       }
       if (st.step === 3) {
         const pools = opts.pools || [];
-        return `<h3 class="wz-q">${t('How big is the disk, and where does it go?')}</h3>
-          <label class="fld"><span>${t('Disk (GB)')} ${hint(t('Grows as needed, does not take everything at once.'))}</span>
-            <input class="field" name="diskGb" type="number" min="64" max="16384" step="1" value="${st.diskGb}">
-            <small>${t('Windows 11 needs a disk of at least 64 GB.')}</small></label>
+        const minDisk = mins()[2];
+        return `<h3 class="wz-q">${isHa ? t('Where does the disk go?') : t('How big is the disk, and where does it go?')}</h3>
+          ${isHa ? `<p class="muted small">${t('The disk of Home Assistant OS starts at 32 GB and grows as needed.')}</p>` : `<label class="fld"><span>${t('Disk (GB)')} ${hint(t('Grows as needed, does not take everything at once.'))}</span>
+            <input class="field" name="diskGb" type="number" min="${minDisk}" max="16384" step="1" value="${st.diskGb}">
+            <small>${esc(t('{os} needs a disk of at least {disk} GB.', { os: A.label, disk: minDisk }))}</small></label>`}
           <div class="fld"><span>${t('Pool for the disk')}</span>${pools.length ? `<div class="win-pools">${pools.map((p) =>
             `<label class="choice-card"><input type="radio" name="pool" value="${esc(p.name)}"${p.name === st.pool ? ' checked' : ''}>
               <span><b>${esc(p.name)}${p.name === opts.vmPool ? ` <span class="muted small">· ${esc(t('default'))}</span>` : ''}</b>
               <span class="muted small">${esc(t('{size} free', { size: bytes(p.free) }))}</span></span></label>`).join('')}</div>`
             : `<p class="muted small">${esc(opts.vmDir)}</p>`}
-            <small>${t('An SSD pool makes Windows much faster than hard disks.')}</small></div>`;
+            <small>${isWin ? t('An SSD pool makes Windows much faster than hard disks.') : t('An SSD pool makes the VM much faster than hard disks.')}</small></div>`;
       }
       if (st.step === 4) {
         return `<h3 class="wz-q">${t('Does the VM get a device of its own?')}</h3>
-          <p class="muted small">${t('Optional. A device you pass through is only for the VM while it runs. You can also add one later.')}</p>
+          <p class="muted small">${isHa ? t('For example a Zigbee or Z-Wave stick for Home Assistant. Optional: you can also add one later.') : t('Optional. A device you pass through is only for the VM while it runs. You can also add one later.')}</p>
           <div class="win-devs">${devicePickerHtml(opts, st.devs)}</div>`;
       }
       if (st.step === 5) {
@@ -6325,32 +6392,42 @@
       }
       const net = st.network.replace(':', ': ');
       const row = (k, v) => `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`;
+      const size = isHa ? t('{cpus} vCPUs · {mem} GB memory', { cpus: st.vcpus, mem: st.memoryGb })
+        : t('{cpus} vCPUs · {mem} GB memory · {disk} GB disk', { cpus: st.vcpus, mem: st.memoryGb, disk: st.diskGb });
       return `<h3 class="wz-q">${t('Ready to install')}</h3>
-        <dl class="facts wz-review">${row(t('Windows disc'), st.source)}${row(t('Name of the VM'), st.name)}${row(t('User name'), st.user)}${st.password ? '' : row(t('Password'), t('No password: Windows signs in by itself'))}
-          ${row(t('Edition'), st.edition === 'home' ? 'Windows Home' : 'Windows Pro')}${row(t('Keyboard and region'), (WIN_LOCALES.find(([v]) => v === st.locale) || [, st.locale])[1])}
-          ${row(t('Network'), net)}${row(t('Size'), t('{cpus} vCPUs · {mem} GB memory · {disk} GB disk', { cpus: st.vcpus, mem: st.memoryGb, disk: st.diskGb }))}
+        <dl class="facts wz-review">${isHa ? row(t('System'), t('The newest Home Assistant OS')) : row(isWin ? t('Windows disc') : t('Installation disc'), st.source)}${row(t('Name of the VM'), st.name)}
+          ${isHa ? '' : row(t('User name'), st.user)}${isWin && !st.password ? row(t('Password'), t('No password: Windows signs in by itself')) : ''}
+          ${isWin ? row(t('Edition'), st.edition === 'home' ? 'Windows Home' : 'Windows Pro') : A.profiles ? row(t('Kind'), st.profile === 'server' ? t('Server') : t('Desktop')) : ''}
+          ${isHa ? '' : row(t('Keyboard and region'), (WIN_LOCALES.find(([v]) => v === st.locale) || [, st.locale])[1])}
+          ${row(t('Network'), net)}${row(t('Size'), size)}
           ${st.pool ? row(t('Pool for the disk'), st.pool) : ''}${st.devs.size ? row(t('Devices'), [...st.devs].map(devName).join(', ')) : ''}</dl>
-        <p class="muted small">${t('The VM installs Windows by itself and restarts a few times. That takes 15 to 40 minutes. You can close this window: the VM shows how far it is.')}</p>`;
+        <p class="muted small">${isWin ? t('The VM installs Windows by itself and restarts a few times. That takes 15 to 40 minutes. You can close this window: the VM shows how far it is.')
+          : isHa ? t('MajaOS downloads Home Assistant OS (about 500 MB) and starts the VM. Then open its web page to set up Home Assistant.')
+            : t('The VM installs {os} by itself and restarts once. That takes 10 to 30 minutes, depending on your internet connection. You can close this window: the VM shows how far it is.', { os: A.label })}</p>`;
     };
     const draw = () => {
       const last = st.step === LAST;
       body.innerHTML = `<form class="wz" id="winForm" novalidate>${wzSteps(OUT(), st.step)}<div class="wz-body">${pageHtml()}</div>
         <p class="form-error" role="alert"></p>
         <div class="btn-row">${st.step ? `<button class="btn" type="button" data-win-back>${t('Back')}</button>` : `<button class="btn" type="button" data-close>${t('Cancel')}</button>`}
-          <button class="btn primary" type="submit"${st.step === 0 && (!opts.isos.length || upload) ? ' disabled' : ''}>${last ? t('Install Windows') : t('Next')}</button></div></form>`;
+          <button class="btn primary" type="submit"${st.step === 0 && !isHa && (!opts.isos.length || upload) ? ' disabled' : ''}>${last ? title : t('Next')}</button></div></form>`;
     };
     const problem = () => {
-      if (st.step === 0 && !st.source) return t('Choose the Windows ISO.');
+      if (st.step === 0 && !isHa && !st.source) return isWin ? t('Choose the Windows ISO.') : t('Choose the installation ISO.');
       if (st.step === 1) {
         if (!st.name.trim()) return t('Fill in a name for the VM.');
         if (!/^[A-Za-z0-9][A-Za-z0-9._()-]{0,62}$/.test(st.name.trim())) return t('Choose a name of 1 to 63 characters without spaces: letters, digits and . _ - ( ).');
         if (taken(st.name)) return t('A VM named {name} already exists.', { name: st.name.trim() });
-        if (!st.user.trim()) return t('Fill in a user name for Windows.');
-        if (st.password !== st.repeat) return t('The passwords are not the same.');
+        if (isWin && !st.user.trim()) return t('Fill in a user name for Windows.');
+        if (!isWin && !isHa) {
+          if (!/^[a-z][a-z0-9_-]{0,31}$/.test(st.user.trim())) return t('Choose a user name of 1 to 32 characters: lowercase letters, digits, - and _, starting with a letter.');
+          if (st.password.length < 8) return t('Choose a password of at least 8 characters.');
+        }
+        if (!isHa && st.password !== st.repeat) return t('The passwords are not the same.');
       }
-      if (st.step === 2 && (st.vcpus < 2 || st.memoryGb < 4)) return t('Windows 11 needs at least 2 vCPUs and 4 GB memory.');
+      if (st.step === 2 && (st.vcpus < mins()[0] || st.memoryGb < mins()[1])) return minText();
       if (st.step === 2 && st.vcpus > opts.maxVcpus) return t('Your server has {n} threads.', { n: opts.maxVcpus });
-      if (st.step === 3 && st.diskGb < 64) return t('Windows 11 needs a disk of at least 64 GB.');
+      if (st.step === 3 && !isHa && st.diskGb < mins()[2]) return minText();
       return '';
     };
     draw();
@@ -6373,8 +6450,11 @@
     body.addEventListener('click', (e) => {
       if (e.target.closest('[data-win-upload]')) return $('[data-win-file]', body).click();
       if (e.target.closest('[data-win-stop]')) { if (upload) upload.abort.abort(); return; }
+      if (e.target.closest('[data-win-manual]')) { vmCreateWindow(VM_PRESETS.find((p) => p.id === kind) || null); return; }
       const ed = e.target.closest('[data-win-edition]');
       if (ed) { keep(); st.edition = ed.dataset.winEdition; draw(); return; }
+      const pr = e.target.closest('[data-win-profile]');
+      if (pr) { keep(); st.profile = pr.dataset.winProfile; draw(); return; }
       if (e.target.closest('[data-win-back]')) { keep(); st.step--; draw(); }
     });
     body.addEventListener('submit', async (e) => {
@@ -6385,33 +6465,52 @@
       if (st.step < LAST) { st.step++; draw(); return; }
       const btn = $('button[type="submit"]', body);
       btn.disabled = true; btn.textContent = t('Creating the VM…'); err.textContent = '';
+      const common = { name: st.name.trim(), network: st.network, vcpus: st.vcpus, memoryGb: st.memoryGb, pool: st.pool || null, hostdevs: [...st.devs] };
       try {
-        await api.post('/api/vm-install', { source: st.source, name: st.name.trim(), user: st.user.trim(), password: st.password, edition: st.edition,
-          locale: st.locale, network: st.network, vcpus: st.vcpus, memoryGb: st.memoryGb, diskGb: st.diskGb, pool: st.pool || null, hostdevs: [...st.devs] });
+        if (isHa) await api.post('/api/vm-install', { ...common, os: 'haos', autostart: st.autostart });
+        else if (isWin) {
+          await api.post('/api/vm-install', { ...common, source: st.source, user: st.user.trim(), password: st.password, edition: st.edition,
+            locale: st.locale, diskGb: st.diskGb });
+        } else {
+          await api.post('/api/vm-install', { ...common, os: kind, source: st.source, user: st.user.trim(), password: st.password, profile: st.profile,
+            locale: st.locale, diskGb: st.diskGb });
+        }
         loadVms().catch(() => {});
-        winProgressWindow(st.name.trim());
-      } catch (ex) { err.textContent = ex.message; btn.disabled = false; btn.textContent = t('Install Windows'); }
+        winProgressWindow(st.name.trim(), kind);
+      } catch (ex) { err.textContent = ex.message; btn.disabled = false; btn.textContent = title; }
     });
   }
   // The steps of an installation, asked again every 3 s while the window shows them.
-  async function winProgressWindow(name) {
-    openWindow(t('Installing Windows on {name}', { name }), `<p class="lead">${t('Loading…')}</p>`);
+  async function winProgressWindow(name, kind) {
+    const v0 = (S.vms || []).find((x) => x.id === name);
+    const k0 = kind || (v0 && v0.install ? v0.install.kind : 'windows');
+    const osLabel = (k) => (AUTO_INSTALL[k] || AUTO_INSTALL.windows).label;
+    openWindow(k0 === 'windows' ? t('Installing Windows on {name}', { name }) : t('Installing {os} on {name}', { os: osLabel(k0), name }), `<p class="lead">${t('Loading…')}</p>`);
     const body = $('#winBody');
     const icon = { done: '✓', running: '', failed: '!', waiting: '' };
     const paint = (j) => {
       const v = (S.vms || []).find((x) => x.id === name);
       const live = v && ['on', 'paused'].includes(vmKind(v.state));
       const ago = (at) => (at ? duration(Math.max(0, Math.round((Date.now() - at) / 1000))) : '');
+      const kind = j.kind || 'windows', isWin = kind === 'windows', isHa = kind === 'haos';
+      const head = $('#winTitle');
+      if (head) head.textContent = isWin ? t('Installing Windows on {name}', { name }) : t('Installing {os} on {name}', { os: osLabel(kind), name });
+      const ready = isWin ? t('Windows is ready. Sign in with {user}.', { user: j.user || '' })
+        : isHa ? t('Home Assistant OS runs. Open its web page to set it up.')
+          : t('{os} is ready. Sign in with {user}.', { os: osLabel(kind), user: j.user || '' });
       body.innerHTML = `<div class="win-steps">
-          ${j.done ? `<p class="notice ok"><span>${esc(t('Windows is ready. Sign in with {user}.', { user: j.user || '' }))}</span></p>` : ''}
+          ${j.done ? `<p class="notice ok"><span>${esc(ready)}</span></p>` : ''}
           ${j.error ? `<p class="notice ${j.paused ? 'warn' : 'bad'}"><span>${esc(tr(j.error))}</span></p>` : ''}
           <ol class="win-step-list">${j.steps.map((s) => `<li class="${s.state}"><span class="win-dot" aria-hidden="true">${icon[s.state] || ''}</span>
-            <span class="win-step-text"><b>${esc(t(WIN_STEP[s.id]))}</b>
+            <span class="win-step-text"><b>${esc(t(stepText(kind, s.id)))}</b>
+            ${isHa && s.id === 'prepare' && s.state === 'running' && j.total ? `<span class="muted small">${esc(t('{done} of {total}', { done: bytes(j.downloaded || 0), total: bytes(j.total) }))}</span>` : ''}
             ${s.id === 'copy' && (s.state === 'running' || s.state === 'done') && j.written ? `<span class="muted small">${esc(t('{size} written to the disk', { size: bytes(j.written) }))}</span>` : ''}
             ${s.state === 'running' ? `<span class="muted small">${esc(t('For {time}', { time: ago(s.at) || '0 min' }))}</span>` : ''}</span></li>`).join('')}</ol>
-          ${!j.reports || j.quiet ? `<p class="explain small">${esc(t(j.reports ? 'Windows hasn\'t reported anything for a long time. Open the console to see where it is.' : 'Windows can\'t report its steps from this network. Follow it in the console.'))}</p>` : ''}
+          ${!isHa && (!j.reports || j.quiet) ? `<p class="explain small">${esc(isWin ? t(j.reports ? 'Windows hasn\'t reported anything for a long time. Open the console to see where it is.' : 'Windows can\'t report its steps from this network. Follow it in the console.')
+            : t('The VM can\'t report its steps from this network. Follow it in the console.'))}</p>` : ''}
           <p class="muted small">${esc(t('Started {time} ago', { time: ago(j.started) }))}</p>
-          <div class="btn-row">${live ? consoleLink(name, 'btn' + (j.done ? '' : ' primary')) : j.paused ? `<button class="btn primary" type="button" data-win-start>${t('Start the VM')}</button>` : ''}
+          <div class="btn-row">${isHa && j.done && v && v.webuiUrl ? `<button class="btn primary" type="button" data-win-web>${t('Open web interface')}</button>` : ''}
+            ${live ? consoleLink(name, 'btn' + (j.done ? '' : ' primary')) : j.paused ? `<button class="btn primary" type="button" data-win-start>${t('Start the VM')}</button>` : ''}
             ${j.done ? `<button class="btn" type="button" data-close>${t('Close')}</button>` : `<button class="btn" type="button" data-win-forget>${t('Stop following')}</button>`}</div>
         </div>`;
     };
@@ -6424,6 +6523,7 @@
     };
     body.addEventListener('click', async (e) => {
       if (e.target.closest('[data-win-start]')) { const v = (S.vms || []).find((x) => x.id === name); if (v) vmCommand(v, 'start'); return; }
+      if (e.target.closest('[data-win-web]')) { const v = (S.vms || []).find((x) => x.id === name); if (v) openVmUrl(v); return; }
       if (!e.target.closest('[data-win-forget]')) return;
       const ok = await ask(t('Stop following the installation of {name}? The VM keeps running. MajaOS takes out the disc with the answers; before Windows has copied its files, the installation then stops.', { name }), t('Stop following'));
       if (!ok) return;
@@ -12661,7 +12761,7 @@ sudo ./install.sh</pre></div>`}` : '') +
       if (prev !== 'running' && prev !== 'paused' && !(prev === undefined && j.ended && j.ended > jobsSince)) continue;
       const open = { label: t('Open'), run: () => openJob(j) };
       if (j.state === 'failed') toast(t('Failed: {job}', { job: jobName(j) }) + (j.error ? ' · ' + tr(j.error) : ''), true, { action: open });
-      else if (j.type === 'win') toast(t('{name} is ready: Windows is installed.', { name: j.target }), false, { action: open });
+      else if (j.type === 'win') toast(t('{name} is ready: {job}', { name: j.target, job: tr(j.title) }), false, { action: open });
       else toast(t('Done: {job}', { job: jobName(j) }), false, { action: open });
     }
     jobsKnown = known;
@@ -12875,7 +12975,7 @@ sudo ./install.sh</pre></div>`}` : '') +
     }
     (S.jobs || []).filter((j) => j.state === 'failed' || (j.state === 'done' && j.type === 'win')).forEach((j) => {
       out.push({ id: 'job:' + j.id, level: j.state === 'failed' ? 'bad' : 'info',
-        title: j.state === 'failed' ? t('Failed: {job}', { job: jobName(j) }) : t('{name} is ready: Windows is installed.', { name: j.target }),
+        title: j.state === 'failed' ? t('Failed: {job}', { job: jobName(j) }) : t('{name} is ready: {job}', { name: j.target, job: tr(j.title) }),
         detail: [ago(j.ended), j.error ? tr(j.error) : ''].filter(Boolean).join(' · '), go: () => openJob(j) });
     });
     const rank = { bad: 0, warn: 1, info: 2 };

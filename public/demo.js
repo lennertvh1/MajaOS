@@ -1895,8 +1895,8 @@
       autostart: v.autostart, delay: v.delay, startsAt: v.startsAt || null, description: v.description,
       ips: isOn(v) ? (DEMO_IPS[v.name] || (DEMO_IPS[v.name] = ['192.168.1.' + (60 + Object.keys(DEMO_IPS).length)])) : [],
       webui: v.webui || '', webuiUrl: null,
-      windows: !!(v.windows || winJobs[v.name] || /^win/.test(v.os || '')),
-      install: winJobs[v.name] ? (() => { const j = winJob(v.name); return { step: j.step, done: !!j.done, failed: false, paused: !!j.paused, user: winJobs[v.name].user || null }; })() : null,
+      windows: !!(v.windows || (winJobs[v.name] && !winJobs[v.name].kind) || /^win/.test(v.os || '')),
+      install: winJobs[v.name] ? (() => { const j = winJob(v.name); return { step: j.step, done: !!j.done, failed: false, paused: !!j.paused, user: winJobs[v.name].user || null, kind: winJobs[v.name].kind || 'windows' }; })() : null,
     };
     if (isOn(v) && o.webui) o.webuiUrl = /\[IP\]/i.test(o.webui) ? (o.ips[0] ? o.webui.replace(/\[IP\]/gi, o.ips[0]) : null) : o.webui;
     return o;
@@ -1919,19 +1919,28 @@
   const winJobs = {};
   const WIN_STEPS = ['prepare', 'boot', 'copy', 'setup', 'ready'];
   const WIN_TIMES = { boot: 8000, copy: 70000, setup: 120000, ready: 126000 }; // when each step is done, from the start
+  // Linux (lib/linuxinstall.js) and Home Assistant OS in the same jobs: their own steps and times.
+  const AUTO_TIMES = { linux: { boot: 6000, copy: 60000, setup: 90000, ready: 95000 }, haos: { prepare: 20000, boot: 40000, ready: 40000 } };
+  const AUTO_OS = { debian: 'Debian', ubuntu: 'Ubuntu', 'ubuntu-server': 'Ubuntu Server', fedora: 'Fedora', haos: 'Home Assistant OS' };
   function winJob(name) {
     const j = winJobs[name]; if (!j) return null;
     const ms = Date.now() - j.started;
     const v = vms.find((x) => x.name === name);
-    const steps = WIN_STEPS.map((id) => {
-      const end = id === 'prepare' ? 0 : WIN_TIMES[id], prev = id === 'prepare' ? -1 : (WIN_TIMES[WIN_STEPS[WIN_STEPS.indexOf(id) - 1]] || 0);
+    const kind = j.kind || 'windows';
+    const ORDER = kind === 'haos' ? ['prepare', 'boot', 'ready'] : WIN_STEPS;
+    const TIMES = kind === 'windows' ? WIN_TIMES : kind === 'haos' ? AUTO_TIMES.haos : AUTO_TIMES.linux;
+    const steps = ORDER.map((id) => {
+      const end = id === 'prepare' ? TIMES.prepare || 0 : TIMES[id], prev = id === 'prepare' ? -1 : (TIMES[ORDER[ORDER.indexOf(id) - 1]] || 0);
       return { id, state: ms >= end ? 'done' : ms >= prev ? 'running' : 'waiting', at: ms >= prev ? j.started + Math.max(0, prev) : null };
     });
     const step = (steps.find((x) => x.state === 'running') || steps[steps.length - 1]).id;
     const written = Math.round(Math.min(1, Math.max(0, (ms - WIN_TIMES.boot) / (WIN_TIMES.copy - WIN_TIMES.boot))) * 9.2e9 + (ms > WIN_TIMES.copy ? Math.min(3e9, (ms - WIN_TIMES.copy) * 4e4) : 0));
-    if (ms >= WIN_TIMES.ready && !j.done) { j.done = j.started + WIN_TIMES.ready; const h = vmHw[name]; if (h) h.cdrom = null; }
-    const off = !j.done && v && v.state === 'SHUTOFF';
-    return { vm: name, started: j.started, network: j.network, reports: true, language: j.language, user: j.user, step, written, done: j.done || null, steps, quiet: false,
+    if (ms >= TIMES.ready && !j.done) { j.done = j.started + TIMES.ready; const h = vmHw[name]; if (h) h.cdrom = null; }
+    if (kind === 'haos' && ms >= TIMES.prepare && v && v.state !== 'RUNNING' && !j.created) { j.created = true; v.state = 'RUNNING'; }
+    const off = !j.done && v && v.state === 'SHUTOFF' && kind !== 'haos';
+    const total = 520e6;
+    return { vm: name, kind, started: j.started, network: j.network, reports: kind !== 'haos', language: j.language, user: j.user, step, written: kind === 'haos' ? 0 : written, done: j.done || null, steps, quiet: false,
+      ...(kind === 'haos' ? { downloaded: Math.min(total, Math.round(ms / TIMES.prepare * total)), total } : {}),
       ...(off ? { paused: true, error: 'The VM was turned off before Windows was ready. Start it again: the installation goes on where it was.' } : {}) };
   }
   // Like lib/jobs.js: everything running in the background, finished jobs for an hour.
@@ -1987,8 +1996,10 @@
     const out = [], safe = (fn) => { try { fn(); } catch (e) { /* a source that fails is left out */ } };
     safe(() => Object.keys(winJobs).forEach((n) => {
       const j = winJob(n), state = j.done ? 'done' : j.paused ? 'paused' : 'running';
-      out.push({ id: 'win:' + n, type: 'win', title: state === 'done' ? 'Windows is installed' : 'Installing Windows', target: n,
-        detail: state === 'running' ? WIN_STEP_LABEL[j.step] : null, percent: j.done ? 100 : Math.round(WIN_STEPS.indexOf(j.step) / WIN_STEPS.length * 100),
+      const sys = AUTO_OS[j.kind] || 'Windows', order = j.steps.map((s) => s.id);
+      out.push({ id: 'win:' + n, type: 'win', title: state === 'done' ? sys + ' is installed' : 'Installing ' + sys, target: n,
+        detail: state === 'running' ? (j.kind === 'haos' && j.step === 'prepare' ? 'Downloading' : j.kind !== 'windows' ? { boot: 'Starting the installer', copy: 'Installing the system', setup: 'Starting for the first time' }[j.step] || null : WIN_STEP_LABEL[j.step]) : null,
+        percent: j.done ? 100 : Math.round(order.indexOf(j.step) / order.length * 100),
         state, started: j.started, ended: j.done || null, error: j.error || null, open: { type: 'win', name: n } });
     }));
     safe(() => Object.keys(storeJobs).forEach((id) => {
@@ -4062,6 +4073,37 @@
       return vmJobOut(id);
     }
     if (path === '/api/jobs/dismiss') return demoDismiss(body || {});
+    if (path === '/api/vm-install' && body.os && body.os !== 'windows') {
+      const name = String(body.name || '').trim(), sys = String(body.os);
+      checkFields({ ...body, name, diskGb: body.diskGb || 32 });
+      if (vms.some((v) => v.name === name) || (winJobs[name] && !winJob(name).done)) throw err('A VM named ' + name + ' already exists.', 409);
+      const opts = vmOptions();
+      const [ntype, nsrc] = String(body.network || opts.network).split(':');
+      if (!(ntype === 'network' ? opts.networks : ntype === 'bridge' ? opts.bridges : []).some((x) => x.name === nsrc)) throw err('Choose a network for the VM.');
+      const pool = body.pool || opts.vmPool;
+      if (!opts.pools.some((p) => p.name === pool)) throw err('Choose a pool for the disk.');
+      const devs = demoHostdevs(body.hostdevs);
+      let user = null;
+      if (sys !== 'haos') {
+        if (!['debian', 'ubuntu', 'ubuntu-server', 'fedora'].includes(sys)) throw err('Choose Debian, Ubuntu or Fedora.');
+        user = String(body.user || '').trim();
+        if (!/^[a-z][a-z0-9_-]{0,31}$/.test(user)) throw err('Choose a user name of 1 to 32 characters: lowercase letters, digits, - and _, starting with a letter.');
+        if (String(body.password || '').length < 8) throw err('Choose a password of at least 8 characters.');
+        const iso = String(body.source || '');
+        if (!iso.startsWith('/') && !opts.isos.some((f) => f.name === iso)) throw err('Choose the installation ISO.');
+        const fam = sys === 'ubuntu-server' ? 'ubuntu' : sys, label = { debian: 'Debian', ubuntu: 'Ubuntu', fedora: 'Fedora' }[fam];
+        if (!new RegExp(fam, 'i').test(iso)) throw err('This ISO is not an installation disc of ' + label + '. Choose the ISO of ' + label + '.');
+        if (fam === 'fedora' && /live|workstation/i.test(iso)) throw err('The Fedora Workstation Live ISO can\'t install by itself. Use the Fedora Everything (netinstall) or Server ISO: MajaOS installs the desktop from there when you choose Desktop.');
+      }
+      await wait(1200);
+      const haos = sys === 'haos';
+      vms.push({ name, state: haos ? 'SHUTOFF' : 'RUNNING', vcpus: body.vcpus, memory: Math.round(body.memoryGb * 1024) * 1048576, diskGb: haos ? 32 : body.diskGb,
+        autostart: haos ? body.autostart !== false : false, delay: 0, description: '', webui: haos ? 'http://[IP]:8123' : '', os: sys, base: [20, 60], ram: [0.2, 0.4] });
+      vmHw[name] = { nics: [nic(ntype, nsrc, 'virtio', '52:54:00:' + [0, 0, 0].map(() => Math.floor(rnd(16, 255)).toString(16)).join(':'))],
+        extra: [], cdrom: null, boot: haos ? 'disk' : 'cdrom', hostdevs: devs, cpuPins: [], firmware: 'uefi', secureBoot: false, tpm: false };
+      winJobs[name] = { kind: sys, started: Date.now(), network: ntype + ':' + nsrc, user };
+      return haos ? { name, version: '16.3', downloading: true } : { name, disk: (pool === opts.vmPool ? sp.vms : '/' + pool + '/vms') + '/' + slug(name) + '/' + slug(name) + '.qcow2', reports: true };
+    }
     if (path === '/api/vm-install') {
       const name = String(body.name || '').trim();
       checkFields({ ...body, name });

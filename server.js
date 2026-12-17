@@ -46,6 +46,7 @@ const docker = require('./lib/docker');
 const vms = require('./lib/vms');
 const vmmedia = require('./lib/vmmedia');
 const wininstall = require('./lib/wininstall');
+const linuxinstall = require('./lib/linuxinstall');
 const jobs = require('./lib/jobs');
 const storage = require('./lib/storage');
 const appstore = require('./lib/appstore');
@@ -498,6 +499,9 @@ async function handleApi(req, res, url) {
   if (p === '/api/vm-install' && method === 'POST') {
     const body = await readBody(req);
     req.audit = { target: String(body.name || '') };
+    // Linux and Home Assistant OS (lib/linuxinstall.js) share the jobs of the Windows installation.
+    if (body.os === 'haos') return sendJson(res, 200, await linuxinstall.startHaos(body));
+    if (body.os && body.os !== 'windows') return sendJson(res, 200, await linuxinstall.start(body));
     return sendJson(res, 200, await wininstall.start(body));
   }
   if ((m = p.match(/^\/api\/vm-install\/([^/]+)$/)) && m[1] !== 'report') {
