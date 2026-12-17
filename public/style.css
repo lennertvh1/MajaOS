@@ -1002,16 +1002,21 @@ select.field { padding-right: 8px; }
 #askInput { flex: none; }
 #askInput[hidden] { display: none; }
 .ask .win-body { padding: 22px 22px 18px; display: flex; flex-direction: column; gap: 18px; }
-.ask.vm-kind { width: min(460px, calc(100vw - 32px)); }
-.vm-kind-list { display: grid; gap: 10px; }
+.ask.vm-kind { width: min(640px, calc(100vw - 32px)); }
+.vm-kind-list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; max-height: min(64vh, 560px); overflow: auto; padding: 2px; }
+@media (max-width: 560px) { .vm-kind-list { grid-template-columns: 1fr; } }
 .vm-kind-card { display: flex; gap: 14px; align-items: center; width: 100%; padding: 14px 16px; border-radius: 14px; border: 1px solid var(--glass-line);
   background: var(--glass); color: inherit; font: inherit; text-align: left; cursor: pointer; }
 .vm-kind-card:hover { background: var(--glass-hover); border-color: var(--accent); }
 .vm-kind-card:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-.vm-kind-icon { flex: none; display: grid; place-items: center; width: 46px; height: 46px; border-radius: 12px; background: var(--track); color: var(--text); }
-.vm-kind-icon.win { background: var(--accent); color: var(--accent-ink); }
-.vm-kind-icon svg { width: 26px; height: 26px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
-.vm-kind-icon.win circle { fill: currentColor; stroke: none; }
+.vm-kind-card { padding: 12px 14px; gap: 12px; }
+.vm-kind-icon { flex: none; display: grid; place-items: center; width: 40px; height: 40px; border-radius: 11px; background: var(--track); color: var(--text);
+  font-weight: 700; font-size: 18px; }
+.vm-kind-icon.tone-1 { background: var(--accent); color: var(--accent-ink); }
+.vm-kind-icon.tone-2 { background: color-mix(in srgb, var(--pool-2) 20%, transparent); color: var(--pool-2); }
+.vm-kind-icon.tone-3 { background: color-mix(in srgb, var(--pool-3) 20%, transparent); color: var(--pool-3); }
+.vm-kind-icon.tone-4 { background: color-mix(in srgb, var(--pool-4) 20%, transparent); color: var(--pool-4); }
+.vm-kind-icon.tone-5 { background: color-mix(in srgb, var(--pool-5) 20%, transparent); color: var(--pool-5); }
 .vm-kind-text { display: grid; gap: 3px; min-width: 0; }
 .vm-kind-text b { font-size: 15px; font-weight: 600; }
 .vm-kind-text small { font-size: 13px; color: var(--muted); line-height: 1.4; }

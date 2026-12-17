@@ -6195,8 +6195,25 @@
     renderVmPage();
   });
   // New VM: first the choice between the automatic Windows installation and a VM set up by hand.
+  // The most used systems, each a shortcut into the New VM form with its system, sizes, a name and its download page.
+  // Icons are plain monograms in MajaOS's own colours, never a product's logo.
+  const VM_PRESETS = [
+    { id: 'windows', label: 'Windows 10 or 11', sub: 'Installs itself: choose the ISO, a user name and a password.', mono: 'W', tone: 1 },
+    { id: 'ubuntu', match: /ubuntu(?!.*server)/i, os: 'ubuntu', label: 'Ubuntu Desktop', sub: 'Linux with a desktop', name: 'Ubuntu', vcpus: 4, memoryGb: 4, diskGb: 40, page: 'https://ubuntu.com/download/desktop', mono: 'U', tone: 4 },
+    { id: 'ubuntu-server', match: /ubuntu.*server/i, os: 'ubuntu', label: 'Ubuntu Server', sub: 'Linux for services, without a desktop', name: 'Ubuntu-Server', vcpus: 2, memoryGb: 2, diskGb: 25, page: 'https://ubuntu.com/download/server', mono: 'U', tone: 4 },
+    { id: 'debian', match: /debian/i, os: 'debian', label: 'Debian', sub: 'Stable Linux, with or without a desktop', name: 'Debian', vcpus: 2, memoryGb: 2, diskGb: 32, page: 'https://www.debian.org/download', mono: 'D', tone: 5 },
+    { id: 'fedora', match: /fedora/i, os: 'fedora', label: 'Fedora Workstation', sub: 'Linux with the newest software', name: 'Fedora', vcpus: 2, memoryGb: 4, diskGb: 40, page: 'https://fedoraproject.org/workstation/download', mono: 'F', tone: 1 },
+    { id: 'mint', match: /mint/i, os: 'linux', label: 'Linux Mint', sub: 'Linux that feels familiar after Windows', name: 'Linux-Mint', vcpus: 2, memoryGb: 4, diskGb: 40, page: 'https://linuxmint.com/download.php', mono: 'M', tone: 2 },
+    { id: 'haos', match: /haos|home.?assistant/i, os: 'haos', label: 'Home Assistant OS', sub: 'Home automation, from its disk file', name: 'HomeAssistant', vcpus: 2, memoryGb: 4, page: 'https://www.home-assistant.io/installation/linux', mono: 'H', tone: 3 },
+    { id: 'truenas', match: /truenas/i, os: 'truenas', label: 'TrueNAS SCALE', sub: 'A storage server in a VM', name: 'TrueNAS', vcpus: 2, memoryGb: 8, diskGb: 32, mono: 'T', tone: 5 },
+    { id: 'opnsense', match: /opnsense|pfsense/i, os: 'opnsense', label: 'OPNsense / pfSense', sub: 'Firewall and router', name: 'Firewall', vcpus: 2, memoryGb: 4, diskGb: 32, page: 'https://opnsense.org/download/', mono: 'O', tone: 3 },
+    { id: 'custom', label: 'Other system', sub: 'Any ISO or disk file. You choose every setting.', mono: '+', tone: 0 },
+  ];
   function newVmChooser() {
     const d = $('#vmKind');
+    $('#vmKindList').innerHTML = VM_PRESETS.map((p) => `<button type="button" class="vm-kind-card" data-vm-kind="${p.id}">
+        <span class="vm-kind-icon tone-${p.tone}" aria-hidden="true">${esc(p.mono)}</span>
+        <span class="vm-kind-text"><b>${esc(t(p.label))}</b><small>${esc(t(p.sub))}</small></span></button>`).join('');
     d.showModal();
     $('[data-vm-kind]', d).focus();
   }
@@ -6205,7 +6222,8 @@
     if (e.target === d || e.target.closest('#vmKindNo')) { d.close(); return; }
     const b = e.target.closest('[data-vm-kind]'); if (!b) return;
     d.close();
-    if (b.dataset.vmKind === 'windows') winInstallWindow(); else vmCreateWindow();
+    const p = VM_PRESETS.find((x) => x.id === b.dataset.vmKind);
+    if (p.id === 'windows') winInstallWindow(); else vmCreateWindow(p.os ? p : null);
   });
   $('#vmNew').addEventListener('click', newVmChooser);
 
@@ -6883,22 +6901,28 @@
   ];
   const VM_FAMILY = { linux: { bus: 'virtio', nic: 'virtio' }, bsd: { bus: 'virtio', nic: 'virtio' }, windows: { bus: 'sata', nic: 'e1000e' }, other: { bus: 'sata', nic: 'e1000e' } };
   const vmOs = (id) => VM_OS.flatMap((g) => g.items).find((x) => x.id === id) || VM_OS[0].items[0];
-  async function vmCreateWindow() {
+  async function vmCreateWindow(preset) {
     openWindow(t('New VM'), `<p class="lead">${t('Loading…')}</p>`);
     let opts;
     try { opts = await vmOptions(); } catch (e) { $('#winBody').innerHTML = `<p class="lead">${esc(e.message)}</p>`; return; }
-    let osId = 'debian', media = 'iso';
+    let osId = preset ? preset.os : 'debian', media = vmOs(osId).media || 'iso';
+    // A name that isn't taken yet: Ubuntu, Ubuntu-2, …
+    const freeName = (base) => { const taken = new Set((S.vms || []).map((v) => v.name)); let n = base, i = 2; while (taken.has(n)) n = base + '-' + i++; return n; };
+    const presetName = preset && preset.name ? freeName(preset.name) : '';
     // The file can also come from an upload, a link (a job on the server) or anywhere on a pool (pick = {path, name, size, kind}).
     let pick = null, srcJob = null, inPlace = false;
     const draw = (keep) => {
       const k = vmOs(osId), fam = VM_FAMILY[k.family];
+      const pre = preset && preset.os === osId ? preset : null; // the shortcut's sizes, as long as its system stays chosen
       const files = media === 'disk' ? opts.images : opts.isos;
       const fileLabel = t(media === 'disk' ? 'Disk file' : 'Installation ISO');
       if (pick && pick.kind !== media) pick = null;
       const blocked = opts.vmDirMissing || (!files.length && !pick);
       const want = pick ? pick.path : keep && keep.source;
       const usable = files.filter((f) => !f.usedBy);
-      const selected = files.some((f) => f.name === want && !f.usedBy) ? want : usable[0] && usable[0].name;
+      // A shortcut picks a matching file when there is one (an Ubuntu ISO for Ubuntu), else the first.
+      const guess = pre && pre.match && usable.find((f) => pre.match.test(f.name));
+      const selected = files.some((f) => f.name === want && !f.usedBy) ? want : (guess || usable[0] || {}).name;
       const sel = (name, list, cur) => `<select class="field" name="${name}">${list.map(([v, label]) => `<option value="${v}"${v === cur ? ' selected' : ''}>${esc(label)}</option>`).join('')}</select>`;
       $('#winBody').innerHTML = `
         ${opts.vmDirMissing ? `<p class="lead temp-bad">${t('The folder for VM disks ({dir}) does not exist. Create a pool in Storage first, or choose a folder in Settings → Storage.', { dir: esc(opts.vmDir) })}</p>` : ''}
@@ -6906,7 +6930,8 @@
           <label class="fld"><span>${t('Operating system')}</span>
             <select class="field" name="os">${VM_OS.map((g) => `<optgroup label="${esc(t(g.group))}">${g.items.map((x) =>
               `<option value="${x.id}"${x.id === osId ? ' selected' : ''}>${esc(t(x.label))}</option>`).join('')}</optgroup>`).join('')}</select>
-            <small>${esc(k.help ? t(k.help) : t('Install {os} from its ISO.', { os: k.label }))}</small></label>
+            <small>${esc(k.help ? t(k.help) : t('Install {os} from its ISO.', { os: pre ? t(pre.label) : k.label }))}${pre && pre.page
+              ? ` <a href="${esc(pre.page)}" target="_blank" rel="noopener">${esc(t('Download page of {os}', { os: t(pre.label) }))}</a>` : ''}</small></label>
           <input type="hidden" name="media" value="${media}">
           <div class="fld"><span>${t('Install from')}</span>
             <div class="seg kind-seg" role="radiogroup" aria-label="${t('Install from')}">${[['iso', t('Installation ISO')], ['disk', t('Existing disk')]].map(([v, label]) =>
@@ -6935,7 +6960,8 @@
               ${hint(t('Upload and From a link put the file in {dir}. Packed files (.xz, .gz, .zip) are unpacked there.', { dir: opts.isoDir }))}</small></div>
           ${media === 'disk' ? `<label class="check"><input type="checkbox" name="inPlace"${inPlace ? ' checked' : ''}> ${t('Use the file as it is (no copy)')}
             ${hint(t('The file itself becomes the VM\'s disk: no copy and no extra space, but the VM changes it. Removing the VM keeps the file. Only qcow2 and raw files. Without this, MajaOS makes a qcow2 copy and leaves the file untouched.'))}</label>` : ''}
-          ${(() => { const v = { name: keep ? keep.name : '', vcpus: k.vcpus, memory: k.memoryGb * 1073741824, diskGb: media === 'disk' ? undefined : (k.diskGb || 32),
+          ${(() => { const v = { name: keep ? keep.name : presetName, vcpus: (pre && pre.vcpus) || k.vcpus, memory: ((pre && pre.memoryGb) || k.memoryGb) * 1073741824,
+            diskGb: media === 'disk' ? undefined : (pre && pre.diskGb) || k.diskGb || 32,
             autostart: false, delay: 0, description: keep ? keep.description : '', webui: keep && keep.webui != null ? keep.webui : k.webui || '' }; return vmNameField(v) + vmSizeFields(v, opts) + `
           <label class="fld"><span>${t('Network')}</span><select class="field" name="network">${vmNetOptions(opts, keep && keep.network || opts.network)}</select>
             <small>${t(VM_NET_HELP)}</small></label>` + vmDescAutoFields(v); })()}
