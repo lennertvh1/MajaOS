@@ -3100,7 +3100,8 @@ button.sx-card:hover { background: var(--glass-hover); }
 /* ---- Jobs in the header: a spinning ring while something runs, the list in a menu under it */
 .jobs-btn { position: relative; }
 .jobs-btn svg { fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
-.jobs-btn .jobs-ok, .jobs-btn .jobs-bad { display: none; }
+.jobs-btn .jobs-ok, .jobs-btn .jobs-bad, .jobs-btn .jobs-none { display: none; }
+.jobs-btn.none .jobs-none { display: block; color: var(--muted); }
 .jobs-btn .jobs-spin { color: var(--accent); animation: jobs-spin 1s linear infinite; transform-origin: 50% 50%; }
 .jobs-btn .jobs-track { stroke: var(--track); }
 .jobs-btn.idle .jobs-spin { display: none; }
@@ -3134,4 +3135,14 @@ button.sx-card:hover { background: var(--glass-hover); }
 .job-x { flex: none; display: grid; place-items: center; width: 30px; height: 30px; margin-top: 5px; border: 0; border-radius: 8px; background: transparent; color: var(--muted); cursor: pointer; }
 .job-x:hover, .job-x:focus-visible { background: var(--glass-hover); color: var(--text); outline: none; }
 .job-x:focus-visible { box-shadow: inset 0 0 0 2px var(--accent); }
+.jobs-foot { display: flex; justify-content: flex-end; padding: 8px 4px 2px; margin-top: 4px; border-top: 1px solid var(--glass-line); }
+/* The job history (jobHistoryWindow): rows like the activity log */
+.jh-row { grid-template-columns: 74px minmax(0, 1fr) auto; width: 100%; border: 0; text-align: left; font: inherit; color: inherit; }
+button.jh-row { cursor: pointer; }
+button.jh-row:hover, button.jh-row:focus-visible { background: var(--glass-hover); outline: none; }
+button.jh-row:focus-visible { box-shadow: inset 0 0 0 2px var(--accent); }
+.jh-row .job-state { margin-right: 6px; vertical-align: 1px; }
+.jh-row .jh-err { display: block; color: var(--bad); font-size: 12.5px; margin-top: 2px; }
+.jh-took { color: var(--muted); font-size: 12px; white-space: nowrap; }
+@media (max-width: 640px) { .jh-row { grid-template-columns: auto minmax(0, 1fr); } .jh-took { grid-column: 1 / -1; } }
 .job-x svg { width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }

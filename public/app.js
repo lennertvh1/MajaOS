@@ -12520,7 +12520,7 @@ sudo ./install.sh</pre></div>`}` : '') +
     if (!S.config || S.config.setup || isUserRole()) return;
     let r = null;
     try { r = await api.get('/api/jobs'); } catch (e) { /* the server restarts: ask again later */ }
-    if (r) { jobsNotify(r.jobs || []); S.jobs = r.jobs || []; renderJobs(); renderNotes(); }
+    if (r) { jobsNotify(r.jobs || []); S.jobs = r.jobs || []; S.jobsHistory = r.history || 0; renderJobs(); renderNotes(); }
     jobsTimer = setTimeout(loadJobs, document.hidden ? 15000 : r && r.running ? 3000 : 10000);
   }
   const jobName = (j) => tr(j.title) + (j.target ? ' · ' + j.target : '');
@@ -12557,10 +12557,12 @@ sudo ./install.sh</pre></div>`}` : '') +
     const list = S.jobs || [], btn = $('#jobsBtn');
     if (!btn) return;
     const running = list.filter((j) => j.state === 'running' || j.state === 'paused').length, failed = list.some((j) => j.state === 'failed');
-    btn.hidden = !list.length;
+    // Without jobs the button stays while there is a history (a clock), so View history can still be reached.
+    btn.hidden = !list.length && !S.jobsHistory;
     btn.classList.toggle('idle', !running);
+    btn.classList.toggle('none', !list.length);
     btn.classList.toggle('bad', failed);
-    btn.classList.toggle('ok', !failed);
+    btn.classList.toggle('ok', !failed && !!list.length);
     const count = $('#jobsCount');
     count.hidden = running < 2; count.textContent = String(running);
     const label = running ? t(running === 1 ? 'Jobs: 1 running' : 'Jobs: {n} running', { n: running }) : t('Jobs');
@@ -12568,14 +12570,14 @@ sudo ./install.sh</pre></div>`}` : '') +
     $('#jobsSub').textContent = running ? t(running === 1 ? '1 job running' : '{n} jobs running', { n: running }) : t('Nothing running now');
     $('#jobsClear').hidden = !list.some((j) => j.state === 'done' || j.state === 'failed');
     // Only when something changed: a list redrawn under the pointer swallows the click (and the focus).
-    const html = list.length ? list.map(jobItem).join('') : `<p class="empty">${esc(t('Nothing running now'))}</p>`;
+    const html = list.length ? list.map(jobItem).join('') : `<p class="empty">${esc(t('No recent jobs. Earlier ones are in the history.'))}</p>`;
     if (html !== jobsHtml) {
       const focusId = document.activeElement && document.activeElement.closest('#jobsList') ? (document.activeElement.dataset.job || document.activeElement.dataset.jobX) : null;
       $('#jobsList').innerHTML = html; jobsHtml = html;
       const again = focusId && $$('[data-job], [data-job-x]', $('#jobsList')).find((x) => (x.dataset.job || x.dataset.jobX) === focusId);
       if (again) again.focus();
     }
-    if (!list.length) closeJobs(false);
+    if (btn.hidden) closeJobs(false);
   }
   function openJob(j) {
     const o = j.open || {};
@@ -12609,7 +12611,7 @@ sudo ./install.sh</pre></div>`}` : '') +
   async function dismissJobs(body) {
     try {
       const r = await api.post('/api/jobs/dismiss', body);
-      S.jobs = r.jobs || []; renderJobs(); renderNotes();
+      S.jobs = r.jobs || []; S.jobsHistory = r.history || 0; renderJobs(); renderNotes();
       const first = $('.job-item', $('#jobsMenu')); if (first && !$('#jobsMenu').hidden) first.focus();
     } catch (e) { toast(e.message, true); }
   }
@@ -12617,17 +12619,85 @@ sudo ./install.sh</pre></div>`}` : '') +
     const x = e.target.closest('[data-job-x]');
     if (x) { dismissJobs({ ids: [x.dataset.jobX] }); return; }
     if (e.target.closest('#jobsClear')) { dismissJobs({ all: true }); return; }
+    if (e.target.closest('#jobsHistory')) { closeJobs(false); jobHistoryWindow(); return; }
     const b = e.target.closest('[data-job]'); if (!b) return;
     const j = (S.jobs || []).find((x) => x.id === b.dataset.job); if (j) openJob(j);
   });
   $('#jobsMenu').addEventListener('keydown', (e) => {
-    const items = $$('.job-item, .job-x, #jobsClear:not([hidden])', $('#jobsMenu')), i = items.indexOf(document.activeElement);
+    const items = $$('.job-item, .job-x, #jobsClear:not([hidden]), #jobsHistory', $('#jobsMenu')), i = items.indexOf(document.activeElement);
     if ((e.key === 'ArrowDown' || e.key === 'ArrowUp') && items.length) { e.preventDefault(); items[(i + (e.key === 'ArrowDown' ? 1 : items.length - 1)) % items.length].focus(); }
     else if (e.key === 'Escape') { e.preventDefault(); closeJobs(true); }
     else if (e.key === 'Tab') closeJobs(false);
   });
   document.addEventListener('pointerdown', (e) => { const m = $('#jobsMenu'); if (m && !m.hidden && !m.contains(e.target) && !$('#jobsBtn').contains(e.target)) closeJobs(false); }, true);
   document.addEventListener('visibilitychange', () => { if (!document.hidden && jobsKnown) loadJobs(); });
+
+  // Everything that ran in the background, also after it left the Jobs list (lib/jobs.js: 90 days, at most 500).
+  const JOB_KINDS = { win: 'Windows installations', app: 'Apps', media: 'Downloads', pool: 'Pools', backup: 'Backups',
+    sysbackup: 'Backups of apps and VMs', debian: 'Debian', majaos: 'MajaOS updates', move: 'Moving folders', unraid: 'Moving from Unraid' };
+  function jobHistoryWindow() {
+    let kind = '', shown = [];
+    const day = (ms) => {
+      const d = new Date(ms), today = new Date(); today.setHours(0, 0, 0, 0);
+      const diff = Math.round((today - new Date(d.getFullYear(), d.getMonth(), d.getDate())) / 86400000);
+      if (diff === 0) return t('Today');
+      if (diff === 1) return t('Yesterday');
+      const s = d.toLocaleDateString(LOCALE, { weekday: 'long', day: 'numeric', month: 'long' });
+      return s.charAt(0).toUpperCase() + s.slice(1);
+    };
+    const time = (ms) => new Date(ms).toLocaleTimeString(LOCALE, { hour: '2-digit', minute: '2-digit', ...clockOpts() });
+    const took = (e) => {
+      if (!e.started || !e.ended || e.ended < e.started) return '';
+      const sec = Math.round((e.ended - e.started) / 1000);
+      return sec < 60 ? t('{s} s', { s: Math.max(1, sec) }) : duration(sec);
+    };
+    const row = (e) => {
+      const tag = e.open ? 'button' : 'div';
+      return `<li><${tag}${e.open ? ` type="button" data-jh="${esc(e.key)}"` : ''} class="log-row jh-row${e.state === 'failed' ? ' failed' : ''}">
+        <span class="log-time">${esc(time(e.ended))}</span>
+        <span class="log-what"><span class="job-state ${esc(e.state)}" aria-hidden="true"></span><b>${esc(tr(e.title))}</b>${e.target ? ` <span class="log-target">${esc(e.target)}</span>` : ''}${e.state === 'failed' ? `<span class="jh-err">${esc(e.error ? tr(e.error) : t('Failed'))}</span>` : ''}</span>
+        <span class="jh-took">${esc(took(e))}</span></${tag}></li>`;
+    };
+    openWindow(t('Job history'), `
+      <div class="log-tools">
+        <select class="field" id="jhKind" aria-label="${esc(t('What'))}"><option value="">${esc(t('All jobs'))}</option></select>
+        <button type="button" class="btn sm" id="jhClear" style="margin-left:auto" hidden>${esc(t('Clear history'))}</button>
+        ${hint(t('Every job that finished in the last 90 days (at most 500), also after you removed it from the Jobs list.'))}
+      </div>
+      <div id="jhList"><p class="lead">${esc(t('Loading…'))}</p></div>`, (body) => {
+      const list = $('#jhList', body), sel = $('#jhKind', body);
+      const paint = (more) => {
+        let last = '';
+        list.innerHTML = shown.length ? `<ol class="log-list">${shown.map((e) => {
+          const d = day(e.ended), head = d !== last ? `<li class="log-day">${esc(d)}</li>` : '';
+          last = d; return head + row(e);
+        }).join('')}</ol>${more ? `<button type="button" class="btn log-more" id="jhMore">${esc(t('Show more'))}</button>` : ''}`
+          : `<p class="lead">${esc(kind ? t('No jobs of this kind in the history.') : t('No finished jobs yet. Jobs show up here once they are done.'))}</p>`;
+      };
+      const load = async (before) => {
+        const q = new URLSearchParams({ limit: '100', ...(kind ? { type: kind } : {}), ...(before ? { before: String(before) } : {}) });
+        let d;
+        try { d = await api.get('/api/jobs/history?' + q); } catch (e) { list.innerHTML = `<p class="lead temp-bad">${esc(e.message)}</p>`; return; }
+        if (!body.isConnected) return;
+        if (sel.options.length === 1) sel.insertAdjacentHTML('beforeend', Object.keys(JOB_KINDS).filter((k) => d.types.includes(k)).map((k) => `<option value="${k}">${esc(t(JOB_KINDS[k]))}</option>`).join(''));
+        $('#jhClear', body).hidden = !d.total;
+        shown = before ? [...shown, ...d.entries] : d.entries;
+        paint(d.more);
+      };
+      sel.addEventListener('change', () => { kind = sel.value; load(); });
+      body.addEventListener('click', async (e) => {
+        if (e.target.closest('#jhMore')) { load(shown[shown.length - 1].ended); return; }
+        if (e.target.closest('#jhClear')) {
+          if (!await ask(t('Clear the job history? Jobs that run now stay in the Jobs list.'), t('Clear history'))) return;
+          try { await api.del('/api/jobs/history'); } catch (err) { toast(err.message, true); return; }
+          sel.length = 1; kind = ''; S.jobsHistory = 0; renderJobs(); load(); return;
+        }
+        const b = e.target.closest('[data-jh]'); if (!b) return;
+        const en = shown.find((x) => x.key === b.dataset.jh); if (en) openJob(en);
+      });
+      load();
+    });
+  }
 
   /* --- notifications: a bell in the top bar, a sidebar with what needs attention now */
   let noteSig = '', noteActions = new Map();

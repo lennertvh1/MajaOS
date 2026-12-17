@@ -491,6 +491,8 @@ async function handleApi(req, res, url) {
   // Everything running in the background, for the Jobs list in the header (lib/jobs.js).
   if (p === '/api/jobs' && method === 'GET') return sendJson(res, 200, jobs.list());
   if (p === '/api/jobs/dismiss' && method === 'POST') return sendJson(res, 200, jobs.dismiss(await readBody(req)));
+  if (p === '/api/jobs/history' && method === 'GET') return sendJson(res, 200, jobs.history(Object.fromEntries(url.searchParams)));
+  if (p === '/api/jobs/history' && method === 'DELETE') return sendJson(res, 200, jobs.clearHistory());
   if (p === '/api/vms' && method === 'GET') return sendJson(res, 200, (await vms.listVms()).map((v) => ({ ...v, install: wininstall.summary(v.id) })));
   // Windows, installed automatically (lib/wininstall.js).
   if (p === '/api/vm-install' && method === 'POST') {
@@ -1167,6 +1169,8 @@ bind(CFG.port).then(() => {
     ssh.enforce(settings.getSettings().ssh).catch((e) => console.error('SSH: ' + e.message));
     vms.bootAutostart();
     wininstall.watch();
+    // Jobs that finish while no page is open still go into the history (in-memory jobs are gone after a restart).
+    setInterval(() => { try { jobs.record(); } catch (e) { /* best effort */ } }, 30000);
     // Updates: 2 minutes after start and then every 6 hours (only what hasn't been checked for 6 hours).
     const check = () => docker.checkUpdates(false).then((r) => r.updates && console.log(r.updates + ' app(s) with an update.')).catch(() => {});
     setTimeout(check, 2 * 60000);

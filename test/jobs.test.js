@@ -68,3 +68,21 @@ test('finished jobs can be taken off the list, one or all; running jobs stay, a 
   assert.ok(ids().includes('win:W1'));
   assert.throws(() => jobs.dismiss({}), /Choose which jobs/);
 });
+
+test('jobs: finished jobs go into the history, once per run, and stay after they leave the list', () => {
+  win = [{ vm: 'H1', started: now - 9000, done: now - 1000, step: 'ready' }];
+  jobs.list();
+  jobs.list(); // a second look adds nothing
+  const h = jobs.history();
+  assert.ok(h.entries.some((e) => e.id === 'win:H1' && e.state === 'done'));
+  assert.ok(h.entries.some((e) => e.id === 'app:a2'), 'a job older than an hour is in the history, not in the list');
+  assert.strictEqual(h.entries.filter((e) => e.id === 'win:H1').length, 1);
+  assert.deepStrictEqual(h.entries.map((e) => e.ended), [...h.entries.map((e) => e.ended)].sort((a, b) => b - a));
+  assert.ok(jobs.history({ type: 'backup' }).entries.every((e) => e.type === 'backup'));
+  assert.strictEqual(jobs.history({ limit: 1 }).more, true);
+  assert.strictEqual(jobs.list().history, h.total);
+  jobs.clearHistory();
+  assert.strictEqual(JSON.parse(fs.readFileSync(path.join(process.env.DATA_DIR, 'jobs-history.json'), 'utf8')).entries.length, 0);
+  jobs.list();
+  assert.strictEqual(jobs.history().total, 0, 'jobs that were there before Clear history stay out');
+});

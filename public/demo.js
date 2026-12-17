@@ -1947,6 +1947,41 @@
     for (const j of fin) if (ids.includes(j.id)) { jobHidden[j.id] = j.ended; n++; }
     return { removed: n, ...demoJobs() };
   }
+  // Like DATA_DIR/jobs-history.json: every finished job, once per run, newest first (lib/jobs.js record/history).
+  const jobHist = { cleared: 0, list: (() => {
+    const n = Date.now(), h = 3600000, d = 24 * h;
+    const e = (id, type, title, target, state, ago, secs, error, open) => ({ key: id + '@' + (n - ago - secs * 1000), id, type, title, target, state,
+      started: n - ago - secs * 1000, ended: n - ago, error: error || null, open: open || null });
+    return [
+      e('backup:photos', 'backup', 'Backup', 'Photos to OneDrive', 'done', 5 * h, 840, null, { type: 'backup' }),
+      e('app:old1', 'app', 'Updating an app', 'jellyfin', 'done', 7 * h, 95, null, { type: 'app', job: 'old1', kind: 'update', name: 'jellyfin' }),
+      e('sysbackup:nightly', 'sysbackup', 'Backup of apps and VMs', 'Nightly', 'done', 20 * h, 1260, null, { type: 'sysbackup' }),
+      e('debian:old', 'debian', 'Updating Debian', null, 'done', 21 * h, 210, null, { type: 'settings', page: 'update' }),
+      e('backup:docs', 'backup', 'Backup', 'Documents to Backblaze', 'failed', d + 3 * h, 40, 'The connection timed out. Check the network and try again.', { type: 'backup' }),
+      e('media:old2', 'media', 'Downloading a file', 'haos_ova-16.2.qcow2.xz', 'done', d + 6 * h, 75, null, { type: 'vms' }),
+      e('app:old3', 'app', 'Installing an app', 'immich', 'done', 3 * d, 310, null, { type: 'app', job: 'old3', kind: 'install', name: 'immich' }),
+      e('pool:fast', 'pool', 'Creating a pool', 'fast', 'done', 9 * d, 25, null, { type: 'storage' }),
+    ];
+  })() };
+  function demoRecord(all) {
+    const have = new Set(jobHist.list.map((e) => e.key));
+    for (const j of all) {
+      if ((j.state !== 'done' && j.state !== 'failed') || !j.ended || j.ended <= jobHist.cleared) continue;
+      const key = j.id + '@' + (j.started || j.ended);
+      if (have.has(key)) continue;
+      have.add(key);
+      jobHist.list.push({ key, id: j.id, type: j.type, title: j.title, target: j.target || null, state: j.state, started: j.started || null, ended: j.ended, error: j.error || null, open: j.open || null });
+    }
+    jobHist.list.sort((a, b) => b.ended - a.ended);
+    return jobHist.list.length;
+  }
+  function demoHistory(path) {
+    demoJobs();
+    const q = new URLSearchParams(path.split('?')[1] || ''), limit = Math.max(1, Math.min(200, Number(q.get('limit')) || 50));
+    const before = Number(q.get('before')) || Infinity, type = q.get('type') || '';
+    const list = jobHist.list.filter((e) => (!type || e.type === type) && e.ended < before);
+    return { entries: list.slice(0, limit), more: list.length > limit, types: [...new Set(jobHist.list.map((e) => e.type))], total: jobHist.list.length };
+  }
   function demoJobs(all) {
     const out = [], safe = (fn) => { try { fn(); } catch (e) { /* a source that fails is left out */ } };
     safe(() => Object.keys(winJobs).forEach((n) => {
@@ -1985,10 +2020,10 @@
       out.push({ id: 'majaos:' + upd.job.start, type: 'majaos', title: 'Updating MajaOS', target: p.version, detail: state === 'running' ? p.message : null, percent: p.percent,
         state, started: upd.job.start, ended: state === 'running' ? null : jobEnd('majaos:' + upd.job.start), error: null, open: { type: 'settings', page: 'update' } });
     });
-    const now = Date.now(), rank = { running: 0, paused: 1, failed: 2, done: 3 };
+    const now = Date.now(), rank = { running: 0, paused: 1, failed: 2, done: 3 }, history = demoRecord(out);
     const shown = out.filter((j) => j.state === 'running' || j.state === 'paused' || (j.ended && now - j.ended < 3600000 && (all || !(jobHidden[j.id] != null && j.ended <= jobHidden[j.id]))));
     shown.sort((a, b) => rank[a.state] - rank[b.state] || (b.ended || b.started || 0) - (a.ended || a.started || 0));
-    return { jobs: shown, running: shown.filter((j) => j.state === 'running').length };
+    return { jobs: shown, running: shown.filter((j) => j.state === 'running').length, history };
   }
   const vmImages = [{ name: 'haos_ova-16.2.qcow2', size: 1.1 * 1e9 }, { name: 'haos_ova-15.2.qcow2', size: 1.0 * 1e9, usedBy: 'Home Assistant OS' }];
   const vmTree = {
@@ -3550,6 +3585,7 @@
     if (path === '/api/virt') return demoVirt;
     if (path === '/api/vm-options') return vmOptions();
     if (path === '/api/jobs') return demoJobs();
+    if (path.startsWith('/api/jobs/history')) return demoHistory(path);
     if (path === '/api/vm-media/jobs') return { jobs: Object.keys(vmJobs).map(vmJobOut) };
     if (/^\/api\/vm-media\/jobs\/[0-9a-f]{12}$/.test(path)) return vmJobOut(path.split('/').pop());
     if (path.startsWith('/api/folders')) {
@@ -4131,6 +4167,7 @@
 
   async function del(path) {
     userGate('DELETE', path);
+    if (path === '/api/jobs/history') { jobHist.list = []; jobHist.cleared = Date.now(); return { cleared: true }; }
     { const wm = path.match(/^\/api\/vm-install\/([^/]+)$/); if (wm) { const n = decodeURIComponent(wm[1]); if (!winJobs[n]) throw err('There is no installation for ' + n + '.', 404); delete winJobs[n]; return { name: n, removed: true }; } }
     if (/^\/api\/vm-media\/jobs\/[0-9a-f]{12}$/.test(path)) {
       const j = vmJobs[path.split('/').pop()]; if (!j) throw err('This download or unpacking is no longer known. Open the form again.', 404);

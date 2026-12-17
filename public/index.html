@@ -86,6 +86,7 @@
           <svg class="jobs-spin" viewBox="0 0 24 24" aria-hidden="true"><circle class="jobs-track" cx="12" cy="12" r="8.5"/><path d="M12 3.5a8.5 8.5 0 0 1 8.5 8.5"/></svg>
           <svg class="jobs-ok" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="m8.3 12.3 2.6 2.6 5-5.2"/></svg>
           <svg class="jobs-bad" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.8v5M12 16v.3"/></svg>
+          <svg class="jobs-none" viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 12a8.5 8.5 0 1 0 2.5-6"/><path d="M3.5 4v4h4M12 7.5V12l3 2"/></svg>
           <span class="nav-count jobs-count" id="jobsCount" hidden></span>
         </button>
         <button class="nav-btn icon-only theme-btn" type="button" id="themeBtn" aria-label="Light or dark" title="Light or dark">
@@ -524,6 +525,7 @@
   <div class="menu jobs-menu" id="jobsMenu" role="dialog" aria-label="Jobs" hidden>
     <div class="menu-head jobs-head"><b>Jobs</b><span id="jobsSub"></span><button type="button" class="btn sm" id="jobsClear" hidden>Remove finished</button></div>
     <div class="jobs-list" id="jobsList"></div>
+    <div class="jobs-foot"><button type="button" class="btn sm" id="jobsHistory">View history</button></div>
   </div>
   <div class="menu" id="feedbackMenu" role="menu" aria-label="Feedback" hidden>
     <button type="button" role="menuitem" class="menu-item" data-feedback="bug"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="7" y="7" width="10" height="13" rx="5"/><path d="M9 7a3 3 0 0 1 6 0M12 11v9M7 12H3M21 12h-4M7 17l-3 2M17 17l3 2M7 8 4 6M17 8l3-2"/></svg>Report a bug</button>
