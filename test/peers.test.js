@@ -65,20 +65,17 @@ test('peers: 10 wrong codes block that address for a while', () => {
   assert.throws(() => peers.acceptPairing({ proof: 'x', token: 'c'.repeat(64), from }, '10.0.0.66'), /Too many wrong codes/);
 });
 
-test('peers: rsync may only run inside the folder of that server', () => {
-  const root = '/tank/backups/servers/freddy';
-  const ok = peers.checkRsync(['--server', '-logDtprHAXe.iLsfxCIvu', '--numeric-ids', '--delete', '--partial', '.', 'folders-1a2b3c4d/Photos/'], root);
-  assert.equal(ok.at(-1), '/tank/backups/servers/freddy/folders-1a2b3c4d/Photos/');
-  // Reading back (restore) from a snapshot of its own folder.
-  const back = peers.checkRsync(['--server', '--sender', '-logDtpre.iLsfxCIvu', '.', 'folders-1a2b3c4d/.zfs/snapshot/majaos-2026-12-19_030000/Photos/'], root);
-  assert.match(back.at(-1), /\.zfs\/snapshot\/majaos-2026-12-19_030000\/Photos\/$/);
-  assert.throws(() => peers.checkRsync(['--server', '-logDtpr', '.', '../other/x'], root), /isn't allowed/);
-  assert.equal(peers.checkRsync(['--server', '-logDtpr', '.', '/etc/'], root).at(-1), root + '/etc/'); // a leading / stays inside its folder
-  assert.throws(() => peers.checkRsync(['--server', '-logDtpr', '.', ''], root), /isn't allowed/);
-  assert.throws(() => peers.checkRsync(['--server', '-logDtprK', '.', 'x/'], root), /isn't allowed here/);
-  assert.throws(() => peers.checkRsync(['--server', '--temp-dir=/tmp', '-logDtpr', '.', 'x/'], root), /isn't allowed here/);
-  assert.throws(() => peers.checkRsync(['--daemon', '.', 'x/'], root), /Only rsync --server/);
-  assert.throws(() => peers.checkRsync(['--server', '-r', '.', 'a/', 'b/'], root), /more than one destination/);
+test('peers: reserved space is typed in GB or TB', () => {
+  const GB = 1024 ** 3, TB = 1024 ** 4; // as ZFS and the browser show them
+  assert.equal(peers.parseSize('500 GB'), 500 * GB);
+  assert.equal(peers.parseSize('2tb'), 2 * TB);
+  assert.equal(peers.parseSize('1,5 TB'), 1.5 * TB);
+  assert.equal(peers.parseSize('750'), 750 * GB); // a number alone is GB
+  assert.equal(peers.parseSize(''), 0);
+  assert.equal(peers.parseSize(0), 0);
+  assert.equal(peers.parseSize(123456789012), 123456789012);
+  assert.throws(() => peers.parseSize('lots'), /number of GB or TB/);
+  assert.throws(() => peers.parseSize('5 PB'), /number of GB or TB/);
 });
 
 test('peers: the dataset that keeps another server\'s dataset', () => {
@@ -91,13 +88,13 @@ test('peers: the dataset that keeps another server\'s dataset', () => {
   assert.equal(peers.inside('/r', 'a/b'), '/r/a/b');
 });
 
-test('peerbackup: zfs send sends what changed since the last version both have', () => {
+test('peerbackup: a dataset ZFS encrypts is sent raw, from the last version both have', () => {
   const first = pb.sendPlan({ ds: 'fast/appdata', snap: 'majaos-1a2b3c4d-2026-12-19_030000', local: ['GMT-x', 'majaos-1a2b3c4d-2026-12-19_030000'], remote: [], recursive: false });
-  assert.deepEqual(first.args, ['send', '-c', 'fast/appdata@majaos-1a2b3c4d-2026-12-19_030000']);
+  assert.deepEqual(first.args, ['send', '-w', 'fast/appdata@majaos-1a2b3c4d-2026-12-19_030000']);
   assert.equal(first.full, true);
   const next = pb.sendPlan({ ds: 'fast/appdata', snap: 'majaos-1a2b3c4d-2026-12-20_030000', local: ['majaos-1a2b3c4d-2026-12-18_030000', 'majaos-1a2b3c4d-2026-12-19_030000', 'majaos-1a2b3c4d-2026-12-20_030000'],
     remote: ['majaos-1a2b3c4d-2026-12-18_030000', 'majaos-1a2b3c4d-2026-12-19_030000'], recursive: true });
-  assert.deepEqual(next.args, ['send', '-c', '-R', '-i', '@majaos-1a2b3c4d-2026-12-19_030000', 'fast/appdata@majaos-1a2b3c4d-2026-12-20_030000']);
+  assert.deepEqual(next.args, ['send', '-w', '-R', '-i', '@majaos-1a2b3c4d-2026-12-19_030000', 'fast/appdata@majaos-1a2b3c4d-2026-12-20_030000']);
   assert.equal(pb.parseSendSize('incremental\tmajaos-a\tfast/appdata@majaos-b\t1234\nsize\t1234\n'), 1234);
   assert.equal(pb.parseSendSize(''), null);
   assert.deepEqual(pb.folderNames(['/tank/photos', '/fast/photos', '/tank/Média docs']), ['photos', 'photos-2', 'M_dia docs']);

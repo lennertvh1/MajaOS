@@ -99,6 +99,7 @@ const macvlanShim = require('./lib/macvlanshim');
 const ups = require('./lib/ups');
 const peers = require('./lib/peers');
 const peerbackup = require('./lib/peerbackup');
+const vault = require('./lib/vault');
 
 const CFG = {
   port: settings.listenPort(),
@@ -873,7 +874,16 @@ async function handleApi(req, res, url) {
   if (p === '/api/backup' && method === 'GET') return sendJson(res, 200, await backup.overview({ brief: url.searchParams.get('brief') === '1' }));
   // Backups of apps and VMs to a folder on the NAS or through a connection (lib/sysbackup.js).
   // Other MajaOS servers (Servers page) and backups to them.
-  if (p === '/api/peers' && method === 'GET') return sendJson(res, 200, await peers.overview());
+  if (p === '/api/peers' && method === 'GET') return sendJson(res, 200, { ...(await peers.overview()), key: { fingerprint: vault.fingerprint() } });
+  // The key backups to other servers are encrypted with (lib/vault.js): shown as a recovery key, or replaced by one.
+  if ((p === '/api/peers/key/show' || p === '/api/peers/key/use') && method === 'POST') {
+    const body = await readBody(req);
+    if (passwordEnabled() && !checkPw(req, body.password)) return sendJson(res, 403, { error: 'Wrong password.' });
+    if (p.endsWith('/show')) return sendJson(res, 200, { key: vault.recoveryText(), fingerprint: vault.fingerprint() });
+    return sendJson(res, 200, { fingerprint: vault.setKey(vault.parseRecovery(body.key)) });
+  }
+  if ((m = p.match(/^\/api\/peers\/([a-f0-9]{16})\/quota$/)) && method === 'POST') return sendJson(res, 200, await peers.setQuota(m[1], (await readBody(req)).size));
+  if ((m = p.match(/^\/api\/peers\/([a-f0-9]{16})\/adopt$/)) && method === 'POST') return sendJson(res, 200, await peerbackup.adopt(m[1]));
   if (p === '/api/peers' && method === 'POST') return sendJson(res, 200, await peers.addPeer(await readBody(req)));
   if (p === '/api/peers/code' && method === 'POST') return sendJson(res, 200, peers.newCode());
   if (p === '/api/peers/settings' && method === 'POST') return sendJson(res, 200, peers.setIncomingPool((await readBody(req)).incomingPool));
@@ -883,7 +893,7 @@ async function handleApi(req, res, url) {
   if (p === '/api/peer-backups' && method === 'GET') return sendJson(res, 200, await peerbackup.overview());
   if (p === '/api/peer-backups' && method === 'POST') return sendJson(res, 200, await peerbackup.saveJob(null, await readBody(req)));
   if ((m = p.match(/^\/api\/peer-backups\/([a-f0-9]{8})$/)) && method === 'POST') return sendJson(res, 200, await peerbackup.saveJob(m[1], await readBody(req)));
-  if ((m = p.match(/^\/api\/peer-backups\/([a-f0-9]{8})$/)) && method === 'DELETE') return sendJson(res, 200, peerbackup.deleteJob(m[1]));
+  if ((m = p.match(/^\/api\/peer-backups\/([a-f0-9]{8})$/)) && method === 'DELETE') return sendJson(res, 200, await peerbackup.deleteJob(m[1], { there: url.searchParams.get('there') === '1' }));
   if ((m = p.match(/^\/api\/peer-backups\/([a-f0-9]{8})\/run$/)) && method === 'POST') return sendJson(res, 200, await peerbackup.startRun(m[1]));
   if ((m = p.match(/^\/api\/peer-backups\/([a-f0-9]{8})\/stop$/)) && method === 'POST') return sendJson(res, 200, peerbackup.stopRun(m[1]));
   if ((m = p.match(/^\/api\/peer-backups\/([a-f0-9]{8})\/restore$/)) && method === 'POST') return sendJson(res, 200, await peerbackup.restore(m[1], await readBody(req)));

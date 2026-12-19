@@ -3348,14 +3348,25 @@
     id: 'x', name, version: '0.1.0', build: null, os: 'Debian GNU/Linux 13 (trixie)', uptime: 12 * 86400 + 3 * 3600,
     cpu: { percent: Math.round(rnd(3, 14)), threads: 8, brand: 'Intel Core i3-12100' }, memory: { total: 16 * GB, available: 9.6 * GB },
     storage: { health: 'ONLINE', total: 8 * TB, used: 2.9 * TB, list: [{ name: 'backup', health: 'ONLINE', used: 2.9 * TB, total: 8 * TB }], alerts: 0 },
-    gpu: null, apps: { total: 4, running: 4, updates: 1 }, vms: { total: 0, running: 0 }, backups: { tasks: 1, running: 0, failed: 0, last: Date.now() - 5 * HOUR }, ...extra,
+    gpu: null, apps: { total: 4, running: 4, updates: 1 }, vms: { total: 0, running: 0 }, backups: { tasks: 1, running: 0, failed: 0, last: Date.now() - 5 * HOUR },
+    space: { quota: 1 * TB, used: 312 * GB, free: 688 * GB, zfs: true, pool: 'backup' }, ...extra,
   });
   const demoPeers = [
     { id: '7a1c2e3d4f5a6b7c', name: 'Freddy-2', address: 'https://192.168.1.31', folder: 'freddy-2', paired: Date.now() - 40 * 86400000, lastSeen: Date.now() - 60000, fingerprint: 'ab'.repeat(32) },
     { id: '1b2c3d4e5f6a7b8c', name: 'oud-nas', address: 'https://192.168.1.40', folder: 'oud-nas', paired: Date.now() - 200 * 86400000, lastSeen: Date.now() - 6 * 86400000, fingerprint: 'cd'.repeat(32) },
   ];
   let demoIncomingPool = 'tank', demoPairCode = null;
-  const demoIncoming = [{ id: '7a1c2e3d4f5a6b7c', name: 'Freddy-2', folder: 'freddy-2', used: 214 * GB, datasets: [{ name: 'data_documents', used: 214 * GB, versions: 14 }], folders: [] }];
+  // The space reserved per linked server here (lib/peers.js setQuota), and what it keeps (encrypted tasks, raw datasets).
+  const demoQuota = { '7a1c2e3d4f5a6b7c': 500 * GB };
+  const demoKept = { '7a1c2e3d4f5a6b7c': { used: 214 * GB, encrypted: 2, encryptedSize: 168 * GB, datasets: [{ name: 'data_documents', used: 46 * GB, versions: 14 }] } };
+  const demoIncomingList = () => demoPeers.map((p) => {
+    const k = demoKept[p.id] || { used: 0, encrypted: 0, encryptedSize: 0, datasets: [] };
+    return { id: p.id, name: p.name, folder: p.folder, used: k.used, quota: demoQuota[p.id] || 0, free: demoQuota[p.id] ? demoQuota[p.id] - k.used : 3 * TB, zfs: true,
+      datasets: copy(k.datasets), folders: [], encrypted: k.encrypted, encryptedSize: k.encryptedSize };
+  });
+  // The key backups to other servers are encrypted with (lib/vault.js): a recovery key of 14 groups of four.
+  let demoKey = 'MZXW-6YTB-OI6N-4ZDP-MFXG-K3TS-OBUW-I2LT-MVXG-SZLB-NB2W-Q4TN-OVSW-KZ3A';
+  const demoFp = () => { let h = 0; for (const c of demoKey) h = (h * 31 + c.charCodeAt(0)) >>> 0; return (h.toString(16).toUpperCase().padStart(8, '0') + 'A1B2C3D4').match(/.{4}/g).join('-'); };
   const peerJobs = [
     { id: 'a1b2c3d4', name: 'Photos and documents to Freddy-2', peer: '7a1c2e3d4f5a6b7c', kind: 'zfs', datasets: ['tank/photos', 'tank/documents'], recursive: true, folders: [], keep: 14,
       schedule: { every: 'daily', time: '03:00', day: 0 }, created: Date.now() - 30 * 86400000, lastScheduled: Date.now() - 10 * HOUR, history: [] },
@@ -3382,7 +3393,7 @@
       return null;
     }
     const done = Math.min(r.total - 1, Math.floor(f * r.total));
-    if (r.kind === 'backup' && r.said !== done) { r.said = done; r.lines.push({ time: new Date().toISOString(), level: 'info', text: r.names[done] + ': sending what changed since the last version' }); }
+    if (r.kind === 'backup' && r.said !== done) { r.said = done; r.lines.push({ time: new Date().toISOString(), level: 'info', text: r.names[done] + ': encrypting and sending what changed since the last version' }); }
     return { kind: r.kind, started: r.started, current: r.names[done], done, total: r.total, percent: Math.round(f * 1000) / 10 };
   }
   const peerPublic = (j) => ({ ...copy(j), peerName: peerName(j.peer), peerGone: !peerName(j.peer), next: bkNext(j.schedule, j.lastScheduled || j.created), running: peerInfo(j.id) });
@@ -3415,8 +3426,16 @@
           backups: { tasks: peerJobs.length + sysJobs.length, running: peerJobs.filter((j) => peerInfo(j.id)).length, failed: peerJobs.filter((j) => j.lastRun && j.lastRun.state === 'failed').length, last: Date.now() - 8 * HOUR } },
         peers: demoPeers.map((p) => (p.name === 'oud-nas' ? { ...copy(p), online: false, error: '192.168.1.40 can\'t be reached. Check that it is on and in the same network.' }
           : { ...copy(p), online: true, status: demoPeerStatus(p.name) })),
-        incoming: copy(demoIncoming), incomingPool: demoIncomingPool, pools: pools.map((p) => ({ name: p.name, zfs: true, free: p.free })),
+        incoming: demoIncomingList(), incomingPool: demoIncomingPool, pools: pools.map((p) => ({ name: p.name, zfs: true, free: p.free })),
+        key: { fingerprint: demoFp() },
       };
+    }
+    if (path === '/api/peers/key/show' && method === 'POST') return { key: demoKey, fingerprint: demoFp() };
+    if (path === '/api/peers/key/use' && method === 'POST') {
+      const k = String(body.key || '').toUpperCase().replace(/[\s-]+/g, '');
+      if (k.length !== 56) throw err('A recovery key has 56 letters and digits (14 groups of four). Check what you typed.');
+      if (!/^[A-Z2-7]+$/.test(k)) throw err('That isn\'t a recovery key. Check what you typed.');
+      demoKey = k.match(/.{4}/g).join('-'); return { fingerprint: demoFp() };
     }
     if (path === '/api/peers/code' && method === 'POST') { demoPairCode = { code: 'K7QM-3XPD', expires: Date.now() + 15 * 60000, name: 'Demo' }; return copy(demoPairCode); }
     if (path === '/api/peers' && method === 'POST') {
@@ -3429,7 +3448,29 @@
     }
     if (path === '/api/peers/settings' && method === 'POST') { demoIncomingPool = String(body.incomingPool || ''); return { incomingPool: demoIncomingPool }; }
     let m = path.match(/^\/api\/peers\/incoming\/([^/]+)$/);
-    if (m && method === 'DELETE') { const i = demoIncoming.findIndex((x) => x.folder === m[1]); if (i < 0) throw err('There are no backups of that server here.', 404); demoIncoming.splice(i, 1); return { removed: m[1] }; }
+    if (m && method === 'DELETE') { const p = demoPeers.find((x) => x.folder === m[1]); if (!p || !demoKept[p.id]) throw err('There are no backups of that server here.', 404); delete demoKept[p.id]; return { removed: m[1] }; }
+    m = path.match(/^\/api\/peers\/([a-f0-9]{16})\/(quota|adopt)$/);
+    if (m && method === 'POST') {
+      const p = demoPeers.find((x) => x.id === m[1]); if (!p) throw err('That server isn\'t linked.', 404);
+      if (m[2] === 'adopt') {
+        if (p.name === 'oud-nas') throw err('192.168.1.40 can\'t be reached. Check that it is on and in the same network.', 502);
+        return { added: [], known: peerJobs.filter((j) => j.peer === p.id).length, otherKey: 0 };
+      }
+      const v = String(body.size == null ? '' : body.size).trim().replace(',', '.');
+      let bytes = 0;
+      if (v) {
+        const q = v.match(/^(\d+(?:\.\d+)?)\s*(gb|g|tb|t)?$/i);
+        if (!q) throw err('Type the space as a number of GB or TB, e.g. 500 GB or 2 TB.');
+        bytes = Math.round(Number(q[1]) * (/^t/i.test(q[2] || 'g') ? TB : GB)); // the demo's GB and TB are 1024-based like the server's
+        if (bytes < 10 * GB) throw err('Reserve at least 10 GB, or leave it empty for no limit.');
+        const used = (demoKept[p.id] || {}).used || 0;
+        if (bytes < used) throw err(`The backups of ${p.name} already use ${Math.ceil(used / GB)} GB. Reserve at least that much, or delete some of them first.`, 409);
+        const pool = pools.find((x) => x.name === demoIncomingPool) || pools[0];
+        if (bytes > pool.free + (demoQuota[p.id] || 0)) throw err(`There isn't that much free space on ${pool.name}.`, 409);
+      }
+      if (bytes) demoQuota[p.id] = bytes; else delete demoQuota[p.id];
+      return { id: p.id, quota: bytes };
+    }
     m = path.match(/^\/api\/peers\/([a-f0-9]{16})(\/address)?$/);
     if (m) {
       const p = demoPeers.find((x) => x.id === m[1]); if (!p) throw err('This server isn\'t linked (anymore).', 404);
@@ -3454,20 +3495,24 @@
       if (c.peer !== j.peer || c.kind !== j.kind) throw err('Make a new task to back up to another server or something of another kind.', 409);
       Object.assign(j, c); return peerPublic(j);
     }
-    if (!act && method === 'DELETE') { if (peerInfo(j.id)) throw err('This task is running now. Stop it first.', 409); peerJobs.splice(peerJobs.indexOf(j), 1); return { removed: j.name, kept: true }; }
+    if (!act && method === 'DELETE') {
+      if (peerInfo(j.id)) throw err('This task is running now. Stop it first.', 409);
+      if (q.get('there') === '1' && peerName(j.peer) === 'oud-nas') throw err('192.168.1.40 can\'t be reached. Check that it is on and in the same network.', 502);
+      peerJobs.splice(peerJobs.indexOf(j), 1); return { removed: j.name, kept: q.get('there') !== '1' };
+    }
     if (act === 'log') { const r = peerInfo(j.id); return { running: r, lines: copy(r ? peerLive[j.id].lines : peerLogs[j.id] || [{ time: new Date(j.lastRun.started).toISOString(), level: j.lastRun.state === 'failed' ? 'error' : 'info', text: j.lastRun.error || 'Done.' }]), last: j.history[0] || null }; }
     if (act === 'run') {
       if (peerInfo(j.id)) throw err('This task is already running.', 409);
       if (peerName(j.peer) === 'oud-nas') throw err('192.168.1.40 can\'t be reached. Check that it is on and in the same network.', 502);
       const names = j.kind === 'zfs' ? j.datasets : j.folders;
       peerLive[j.id] = { kind: 'backup', started: Date.now(), dur: 6000 + names.length * 3000, total: names.length, names, cancelled: false,
-        lines: [{ time: new Date().toISOString(), level: 'info', text: 'To ' + peerName(j.peer) + ' (' + (demoPeers.find((p) => p.id === j.peer) || {}).address + ')' }] };
+        lines: [{ time: new Date().toISOString(), level: 'info', text: 'To ' + peerName(j.peer) + ' (' + (demoPeers.find((p) => p.id === j.peer) || {}).address + '), encrypted on this server' }] };
       return { started: true };
     }
     if (act === 'stop') { if (!peerInfo(j.id)) throw err('This task isn\'t running.', 409); peerLive[j.id].cancelled = true; return { stopping: true }; }
     if (act === 'versions') {
       if (peerName(j.peer) === 'oud-nas') throw err('192.168.1.40 can\'t be reached. Check that it is on and in the same network.', 502);
-      const vs = Array.from({ length: Math.min(j.keep, 6) }, (_, i) => ({ name: (j.kind === 'zfs' ? 'majaos-' + j.id + '-' : 'majaos-') + demoStamp(Date.now() - (i + 0.4) * 86400000), created: Date.now() - (i + 0.4) * 86400000, used: 0 }));
+      const vs = Array.from({ length: Math.min(j.keep, 6) }, (_, i) => ({ name: (j.kind === 'zfs' ? 'majaos-' + j.id + '-' : '') + demoStamp(Date.now() - (i + 0.4) * 86400000), created: Date.now() - (i + 0.4) * 86400000 }));
       if (j.kind === 'zfs') return { kind: 'zfs', datasets: j.datasets.map((d) => ({ name: d, used: (datasets.find((x) => x.name === d) || {}).used || 0, versions: copy(vs) })) };
       return { kind: 'folders', versions: vs, folders: j.folders.map((f) => ({ path: f, name: f.split('/').pop(), there: true })) };
     }
