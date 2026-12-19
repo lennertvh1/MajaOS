@@ -2908,6 +2908,11 @@ body.list-drag, body.list-drag * { cursor: grabbing !important; user-select: non
   [data-style="glass"] .topbar .sys-btn { width: 40px; height: 40px; }
   [data-style="glass"] .topbar .sysbar { padding: 5px; }
 }
+/* Nine buttons in the tab bar (Servers too): narrower on a small phone, and the bar scrolls rather than cuts one off. */
+@media (max-width: 440px) {
+  [data-style="glass"] .topbar .sys-btn { width: 35px; }
+  [data-style="glass"] .topbar .sysbar { overflow-x: auto; scrollbar-width: none; }
+}
 /* The name of a rail button: beside it, the arrow on the left. */
 .bar-tip.side::before { top: calc(var(--arrow, 50%) - 5px); left: -5px; border-top: 1px solid var(--glass-line); border-left: 1px solid var(--glass-line); border-right: 0; border-bottom: 0; transform: rotate(-45deg); }
 .bar-tip.side.show { animation-name: bar-tip-side; }
@@ -2923,7 +2928,7 @@ body.list-drag, body.list-drag * { cursor: grabbing !important; user-select: non
 }
 [data-style="glass"] dialog.window.paged.win-wide[open], [data-style="glass"] dialog.window.paged.file-win[open] { width: auto; }
 /* Nothing of the page below shows through: the page window is the page now. */
-[data-style="glass"] body:has(dialog.window.paged[open]:not(.window-minimized)) :is(.desk, #vmPage) { visibility: hidden; }
+[data-style="glass"] body:has(dialog.window.paged[open]:not(.window-minimized)) :is(.desk, #vmPage, #serverPage) { visibility: hidden; }
 /* No minimizing a page: the rail is how you move between them. */
 [data-style="glass"] dialog.window.paged :is(#winMinimize, #setMinimize, #popMinimize) { display: none; }
 [data-style="glass"] dialog.window.paged.settings-win[open] { display: grid; }
@@ -3209,3 +3214,22 @@ button.jh-row:focus-visible { box-shadow: inset 0 0 0 2px var(--accent); }
 .res-legend > span { display: inline-flex; align-items: center; gap: 6px; }
 .res-sw { display: inline-block; width: 10px; height: 10px; border-radius: 3px; }
 .res-slider .res-warn { color: var(--warn); font-weight: 500; }
+
+/* Servers: other MajaOS servers (lib/peers.js) */
+.srv-list { margin-bottom: 6px; }
+.srv-card.bad .vm-icon { color: var(--bad); }
+.srv-meters { display: grid; gap: 8px; }
+.srv-meter .bar { margin: 4px 0 0; height: 6px; }
+.srv-meter-head { display: flex; justify-content: space-between; gap: 10px; font-size: 13px; }
+.srv-meter-head span:first-child { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.srv-facts { display: grid; grid-template-columns: auto 1fr; gap: 4px 14px; margin: 0; font-size: 13px; }
+.srv-facts dt { color: var(--muted); }
+.srv-facts dd { margin: 0; overflow-wrap: anywhere; }
+.srv-extra { flex-wrap: wrap; }
+.srv-panel { margin-bottom: 18px; }
+.srv-code { display: flex; flex-wrap: wrap; gap: 14px 32px; margin: 6px 0 10px; }
+.srv-code > div { display: grid; gap: 2px; }
+.srv-code b { font-size: 26px; letter-spacing: .06em; }
+.srv-restore { display: grid; gap: 10px; margin-bottom: 10px; }
+.srv-code .mono, .srv-panel .field.mono, #srvForm textarea.mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+#srvForm textarea.mono { height: auto; padding: 10px 12px; resize: vertical; }

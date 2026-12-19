@@ -10411,7 +10411,7 @@
   /* --- Backups: the NAS to the cloud or another NAS (rclone), and devices to the NAS (a shared folder per device) */
   const BK_TABS = [['jobs', 'Sync'], ['system', "Apps and VMs"], ['devices', 'Devices'], ['remotes', 'Connections']];
   const DEV_KINDS = { mac: 'Mac', windows: 'Windows PC', linux: 'Linux PC', phone: 'Phone or tablet' };
-  const bk = { tab: 'jobs', timer: null, openDevice: null, secret: null }; // secret: a password you see only once
+  const bk = { tab: 'jobs', timer: null, openDevice: null, secret: null, newSys: null }; // newSys: a new task of Apps and VMs to a server (from Servers) // secret: a password you see only once
   function backupWindow(tab) {
     if (tab) bk.tab = tab;
     openWindow(t('Backups'), `<p class="lead">${t('Loading…')}</p>`, (body) => backupPane(body));
@@ -10716,13 +10716,14 @@
     let s;
     try { s = await api.get('/api/sysbackups'); } catch (e) { box.innerHTML = `<p class="lead">${esc(e.message)}</p>`; return; }
     if (!box.isConnected) return;
+    if (bk.newSys) { const pre = bk.newSys; bk.newSys = null; return sysJobForm(box, s, el, null, pre); }
     const label = (id) => { const a = s.apps.find((x) => x.id === id); return prettyName(a ? a.name : id.split(':')[1]); };
     const row = (j) => {
       const l = j.lastRun;
       const what = [...j.apps.map(label), ...j.vms].join(', ');
       return `<li>
         <div><div class="row-title">${esc(j.name)} ${runPill(j)}</div>
-          <div class="row-sub">${esc(what)} → ${esc(j.where || j.dest)}${j.target !== 'remote' && !j.encrypt ? dirLink(j.dest) : ''}${j.encrypt ? ` <span class="pill">${t('Encrypted')}</span>` : ''}</div>
+          <div class="row-sub">${esc(what)} → ${esc(j.where || j.dest)}${j.target === 'folder' && !j.encrypt ? dirLink(j.dest) : ''}${j.encrypt ? ` <span class="pill">${t('Encrypted')}</span>` : ''}</div>
           <div class="row-sub">${esc(scheduleText(j.schedule))}${j.next ? ' · ' + esc(t('next: {when}', { when: when(j.next) })) : ''} · ${esc(t('keep the last {n}', { n: j.keep }))}</div>
           ${!j.running && l ? `<div class="row-sub">${esc(t('Last: {when}', { when: ago(l.ended) }))} · ${esc(sysSummary(l))}</div>` : ''}
           ${!j.running && l && l.state === 'failed' && l.error ? `<div class="row-sub temp-bad">${esc(tr(l.error))}</div>` : ''}</div>
@@ -10758,12 +10759,12 @@
     if (s.jobs.some((j) => j.running)) bk.timer = setTimeout(() => { if (box.isConnected && $('#sysList', box)) bkSystem(box, d, el); }, 3000);
   }
 
-  function sysJobForm(box, s, el, job) {
+  function sysJobForm(box, s, el, job, preset) {
     clearTimeout(bk.timer);
-    const remotes = s.remotes || [];
-    const j = job || { name: '', target: 'folder', dest: s.defaultDest || '', remote: remotes.length ? remotes[0].name : '', remotePath: '', encrypt: false,
-      apps: [], vms: [], stopApps: true, vmMode: 'live', keep: 7, schedule: { every: 'daily', time: '02:00', day: 0 } };
-    const tgt = j.target === 'remote' ? 'remote' : 'folder';
+    const remotes = s.remotes || [], peerList = s.peers || [];
+    const j = job || { name: '', target: preset ? 'peer' : 'folder', dest: s.defaultDest || '', remote: remotes.length ? remotes[0].name : '', remotePath: '', encrypt: false,
+      peer: preset ? preset.peer : (peerList[0] || {}).id || '', apps: [], vms: [], stopApps: true, vmMode: 'live', keep: 7, schedule: { every: 'daily', time: '02:00', day: 0 } };
+    const tgt = j.target === 'remote' ? 'remote' : j.target === 'peer' ? 'peer' : 'folder';
     const opt = (v, cur, l) => `<option value="${esc(v)}"${String(v) === String(cur) ? ' selected' : ''}>${esc(l)}</option>`;
     const appRow = (a) => {
       const on = a.containers.some((c) => c.state === 'running');
@@ -10780,7 +10781,11 @@
         <fieldset class="fld"><span>${t('Where to')}</span><div class="form" style="gap:8px">
           <label class="check dev"><input type="radio" name="target" value="folder"${tgt === 'folder' ? ' checked' : ''}><span><b>${t('A folder on the NAS')}</b><small class="muted">${t('Fast to restore. But if the NAS itself breaks, burns or is stolen, this copy is gone too.')}</small></span></label>
           <label class="check dev"><input type="radio" name="target" value="remote"${tgt === 'remote' ? ' checked' : ''}${remotes.length ? '' : ' disabled'}><span><b>${t('Somewhere else, through a connection')}</b><small class="muted">${remotes.length ? t('In the cloud (Google Drive, OneDrive, S3…) or on another NAS. Safe when something happens to this one.')
-            : t('First add a connection under Connections, e.g. Google Drive or another NAS.')}</small></span></label></div></fieldset>
+            : t('First add a connection under Connections, e.g. Google Drive or another NAS.')}</small></span></label>
+          <label class="check dev"><input type="radio" name="target" value="peer"${tgt === 'peer' ? ' checked' : ''}${peerList.length ? '' : ' disabled'}><span><b>${t('Another MajaOS server')}</b><small class="muted">${peerList.length ? t('A server you linked on the Servers page. Safe when something happens to this one.')
+            : t('First link a server on the Servers page.')}</small></span></label></div></fieldset>
+        <label class="fld" data-target="peer"><span>${t('Server')}</span><select class="field" name="peer">${peerList.map((p) => opt(p.id, j.peer, p.name)).join('')}</select>
+          <small class="muted">${t('Each item is first prepared on a pool of this NAS, then sent. That pool needs room for the largest app or VM.')}</small></label>
         <label class="fld" data-target="folder"><span>${t('Folder on the NAS')} ${hint(t('Each time a folder with the date is created here. Preferably choose a different pool than that of your apps and VMs.'))}</span><input class="field" name="dest" list="sysFolders" value="${esc(j.dest || s.defaultDest || '')}" spellcheck="false" autocomplete="off" placeholder="/tank/backups/systeem">
           <datalist id="sysFolders">${s.folders.map((f) => `<option value="${esc(f)}">`).join('')}</datalist>
           </label>
@@ -10822,7 +10827,8 @@
     const sync = () => {
       $$('[data-sched]', f).forEach((x) => { x.hidden = x.dataset.sched === 'weekly' ? F.every.value !== 'weekly' : F.every.value === 'manual'; });
       $$('[data-target]', f).forEach((x) => { x.hidden = x.dataset.target !== target(); });
-      if ($('[data-encrypt]', f)) $('[data-encrypt]', f).hidden = !F.encrypt.checked;
+      if (F.encrypt) F.encrypt.closest('label').hidden = target() === 'peer'; // it stays in the home network
+      if ($('[data-encrypt]', f)) $('[data-encrypt]', f).hidden = !F.encrypt.checked || target() === 'peer';
     };
     f.addEventListener('change', sync); sync();
     if (remotes.length) wireRemoteBrowse(f, $('#sysBrowse', box));
@@ -10836,10 +10842,10 @@
     });
     f.addEventListener('submit', async (e) => {
       e.preventDefault(); err.textContent = '';
-      const body = { name: F.name.value, target: target(), dest: F.dest.value.trim(), remote: F.remote.value, remotePath: F.remotePath.value, apps: $$('[name=app]:checked', f).map((x) => x.value), vms: $$('[name=vm]:checked', f).map((x) => x.value),
+      const body = { name: F.name.value, target: target(), dest: F.dest.value.trim(), remote: F.remote.value, remotePath: F.remotePath.value, peer: F.peer.value, apps: $$('[name=app]:checked', f).map((x) => x.value), vms: $$('[name=vm]:checked', f).map((x) => x.value),
         stopApps: F.stopApps.checked, vmMode: (f.querySelector('[name=vmMode]:checked') || {}).value, keep: Number(F.keep.value),
         schedule: { every: F.every.value, time: F.time.value || '02:00', day: Number(F.day.value) } };
-      if (F.encrypt && F.encrypt.checked) {
+      if (F.encrypt && F.encrypt.checked && target() !== 'peer') {
         if (F.password.value.length < 10) { err.textContent = t('Choose an encryption password of at least 10 characters.'); return; }
         if (F.password.value !== F.password2.value) { err.textContent = t('The two passwords do not match.'); return; }
         body.encrypt = true; body.password = F.password.value;
@@ -10863,7 +10869,7 @@
       ${x.error || (kind === 'app' && !x.file) ? '' : `<button class="btn sm" type="button" data-rs="${esc(stamp)}" data-rs-${kind}="${esc(kind === 'app' ? x.id : x.name)}" data-rs-name="${esc(x.name)}">${t('Restore')}</button>`}</div>`;
     box.innerHTML = `
       <div class="bays-head"><h2 class="pane-title" style="margin:0">${t('Restore {name}', { name: esc(job.name) })}</h2><button class="btn sm" type="button" data-rs-back>${t('Back')}</button></div>
-      <p class="lead">${esc(t('Choose a backup and what you want to restore. What is there now is first moved aside (name + .before-restore-<date>) and stays until you remove it yourself.'))}${job.target === 'remote' || job.encrypt ? ' ' + t(job.encrypt ? 'The backup is fetched and decrypted first. With a large VM that takes a while.' : 'The backup is fetched first. With a large VM that takes a while.') : ''}</p>
+      <p class="lead">${esc(t('Choose a backup and what you want to restore. What is there now is first moved aside (name + .before-restore-<date>) and stays until you remove it yourself.'))}${job.target === 'remote' || job.target === 'peer' || job.encrypt ? ' ' + t(job.encrypt ? 'The backup is fetched and decrypted first. With a large VM that takes a while.' : 'The backup is fetched first. With a large VM that takes a while.') : ''}</p>
       ${r.runs.length ? r.runs.map((x, i) => `<details class="adv" style="margin-bottom:8px"${i === 0 ? ' open' : ''}><summary>${esc(new Date(x.created).toLocaleString(LOCALE, { dateStyle: 'full', timeStyle: 'short', ...clockOpts() }))} · ${esc(bytes(x.size))}${x.errors.length ? ` · <span class="temp-bad">${t('{n} errors', { n: x.errors.length })}</span>` : ''}</summary>
           <div class="access-table" style="margin-top:8px">${x.apps.map((a) => item(x.stamp, 'app', a)).join('')}${x.vms.map((v) => item(x.stamp, 'vm', v)).join('')}</div></details>`).join('')
         : `<p class="muted">${t('No backups in {dir} yet.', { dir: esc(r.dest) })}</p>`}`;
@@ -12622,18 +12628,19 @@ sudo ./install.sh</pre></div>`}` : '') +
     let h = (settingsHash() ? pageHash : location.hash) || '';
     if (popKindOf(h)) h = underHash;
     if (h === '#vms') return 'vms';
+    if (h === '#servers') return 'servers';
     return 'home';
   }
   // The menu bar: the settings, the store or Files on top, the VM page, or the dashboard.
   function markSysBar() {
     const winPage = glassPaged() && win.open && win.classList.contains('paged');
-    const on = winPage ? railWin || '' : settingsHash() ? 'settings' : popKindOf(location.hash) || (currentView() === 'vms' ? 'vms' : 'home');
+    const on = winPage ? railWin || '' : settingsHash() ? 'settings' : popKindOf(location.hash) || (['vms', 'servers'].includes(currentView()) ? currentView() : 'home');
     $$('#sysBar [data-sys]').forEach((b) => { if (b.dataset.sys === on) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); });
-    slidePage(on, winPage ? win : { settings: setWin, store: pop, files: pop, vms: $('#vmPage'), home: $('#desk') }[on]);
+    slidePage(on, winPage ? win : { settings: setWin, store: pop, files: pop, vms: $('#vmPage'), servers: $('#serverPage'), home: $('#desk') }[on]);
   }
   // Glass: moving to a page lower in the rail scrolls the new page up into view, a page higher up scrolls it down,
   // so the rail reads as one long column of pages.
-  const RAIL = ['home', 'storage', 'shares', 'files', 'vms', 'store', 'backup', 'settings'];
+  const RAIL = ['home', 'storage', 'shares', 'files', 'vms', 'store', 'backup', 'servers', 'settings'];
   let railAt = 'home', railWin = null, railEl = null;
   function slidePage(to, el) {
     const same = to === railAt && el === railEl;
@@ -12718,6 +12725,331 @@ sudo ./install.sh</pre></div>`}` : '') +
     if (pop.open) pop.close();
   }
   let pageLoaded = false;
+  /* ---------------------------------------------------------------- Servers: other MajaOS servers in the home network
+     (lib/peers.js), their state at a glance, and backups from this server to them (lib/peerbackup.js; apps and VMs are
+     tasks of Backups → Apps and VMs with target peer). Views: list, form (a task), restore, log. */
+  const srv = { data: null, tasks: null, sys: null, view: 'list', job: null, panel: null, code: null, error: '', timer: null, loading: false };
+  const SRV_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="6.5" rx="1.8"/><rect x="3" y="13.5" width="18" height="6.5" rx="1.8"/><path d="M7 7.25h.01M7 16.75h.01M11 7.25h6M11 16.75h6"/></svg>';
+  // "majaos-1a2b3c4d-2026-12-19_030000" → that moment.
+  function versionDate(name) {
+    const m = String(name || '').match(/(\d{4})-(\d{2})-(\d{2})_(\d{2})(\d{2})(\d{2})$/);
+    return m ? new Date(+m[1], +m[2] - 1, +m[3], +m[4], +m[5], +m[6]) : null;
+  }
+  const versionText = (name) => { const d = versionDate(name); return d ? d.toLocaleString(LOCALE, { dateStyle: 'medium', timeStyle: 'short', ...clockOpts() }) : name; };
+  function srvMeter(label, pct, text) {
+    const p = Math.max(0, Math.min(100, pct || 0));
+    return `<div class="srv-meter"><div class="srv-meter-head"><span>${esc(label)}</span><span class="muted">${esc(text)}</span></div>
+      <div class="bar" aria-hidden="true"><span class="${p >= 90 ? 'bad' : p >= 75 ? 'warn' : ''}" style="width:${p}%"></span></div></div>`;
+  }
+  function srvCard(x, self) {
+    const s = self ? x : x.status;
+    const online = self || x.online;
+    const name = (s && s.name) || x.name;
+    const head = `<div class="vm-head"><div class="vm-icon">${SRV_ICON}</div>
+      <div class="vm-title"><h2>${esc(name)}</h2><div class="row-sub">${self ? t('This server') : esc(x.address.replace(/^https:\/\//, ''))}</div></div>
+      <span class="pill ${online ? 'ok' : 'bad'}">${t(online ? 'Online' : 'Offline')}</span></div>`;
+    const tools = self ? '' : `<div class="vm-btns">
+        <a class="btn sm" href="${esc(x.address)}" target="_blank" rel="noopener">${t('Open')}</a>
+        <button class="btn sm" type="button" data-srv-backup="${esc(x.id)}" title="${esc(t('Back up to {name}', { name }))}">${t('Back up…')}</button>
+        <button class="btn sm" type="button" data-srv-more aria-expanded="${online ? 'false' : 'true'}" aria-label="${esc(t('More for {name}', { name }))}">⋯</button></div>
+      <div class="vm-btns srv-extra"${online ? ' hidden' : ''}>
+        <button class="btn sm" type="button" data-srv-addr="${esc(x.id)}">${t('Change address…')}</button>
+        <button class="btn sm danger" type="button" data-srv-unlink="${esc(x.id)}">${t('Unlink')}</button></div>`;
+    if (!online || !s) {
+      return `<article class="widget vm-card srv-card bad">${head}
+        <p class="row-sub temp-bad">${esc(tr(x.error || ''))}</p>
+        ${x.lastSeen ? `<p class="row-sub">${esc(t('Last seen: {when}', { when: ago(x.lastSeen) }))}</p>` : ''}
+        <div class="vm-actions">${tools}</div></article>`;
+    }
+    const used = s.memory ? s.memory.total - s.memory.available : 0;
+    const pools = (s.storage && s.storage.list) || [];
+    const b = s.backups || {};
+    const facts = [
+      [t('Apps'), t('{n} of {total} running', { n: s.apps.running, total: s.apps.total }) + (s.apps.updates ? ' · ' + t(s.apps.updates === 1 ? '{n} update' : '{n} updates', { n: s.apps.updates }) : '')],
+      [t('VMs'), s.vms.total ? t('{n} of {total} on', { n: s.vms.running, total: s.vms.total }) : t('none')],
+      [t('Backups'), !b.tasks ? t('none') : b.running ? t('{n} running', { n: b.running }) : b.failed ? t(b.failed === 1 ? '{n} failed' : '{n} failed', { n: b.failed }) : t('all fine')],
+      [t('Up for'), duration(s.uptime || 0)],
+      [t('Version'), s.version + (s.build ? ' (' + s.build + ')' : '')],
+    ];
+    return `<article class="widget vm-card srv-card on">${head}
+      <div class="srv-meters">
+        ${s.cpu ? srvMeter(t('CPU'), s.cpu.percent, Math.round(s.cpu.percent || 0) + '%') : ''}
+        ${s.memory ? srvMeter(t('Memory'), (used / s.memory.total) * 100, t('{used} of {total}', { used: bytes(used), total: bytes(s.memory.total) })) : ''}
+        ${pools.map((p) => srvMeter(p.name, p.total ? (p.used / p.total) * 100 : 0, t('{used} of {total}', { used: bytes(p.used), total: bytes(p.total) }))).join('')}
+      </div>
+      ${s.storage && s.storage.alerts ? `<p class="row-sub temp-bad">${esc(t(s.storage.alerts === 1 ? 'Storage: {n} problem' : 'Storage: {n} problems', { n: s.storage.alerts }))}</p>` : ''}
+      <dl class="srv-facts">${facts.map(([k, v]) => `<dt>${esc(k)}</dt><dd class="${k === t('Backups') && b.failed && !b.running ? 'temp-bad' : ''}">${esc(v)}</dd>`).join('')}</dl>
+      ${tools ? `<div class="vm-actions">${tools}</div>` : ''}</article>`;
+  }
+  function srvTaskRow(j, sys) {
+    const what = sys ? t('Apps and VMs') + ': ' + [...j.apps.map((a) => prettyName(a.split(':')[1])), ...j.vms].join(', ')
+      : j.kind === 'zfs' ? t('Datasets') + ': ' + j.datasets.join(', ') + (j.recursive ? ' ' + t('(with the datasets inside)') : '') : t('Folders') + ': ' + j.folders.join(', ');
+    const l = j.lastRun;
+    return `<li>
+      <div><div class="row-title">${esc(j.name)} ${runPill(j)}</div>
+        <div class="row-sub">${esc(what)} → ${j.peerName ? esc(j.peerName) : `<span class="temp-bad">${t('a server that isn\'t linked anymore')}</span>`}</div>
+        <div class="row-sub">${esc(scheduleText(j.schedule))}${j.next ? ' · ' + esc(t('next: {when}', { when: when(j.next) })) : ''} · ${esc(t('keep the last {n}', { n: j.keep }))}</div>
+        ${!j.running && l ? `<div class="row-sub">${esc(t('Last: {when}', { when: ago(l.ended) }))} · ${esc(sysSummary(l))}</div>` : ''}
+        ${!j.running && l && l.state === 'failed' && l.error ? `<div class="row-sub temp-bad">${esc(tr(l.error))}</div>` : ''}</div>
+      <div class="row-side btn-row">${sys ? `<button class="btn sm" type="button" data-srv-sys>${t('Open in Backups')}</button>` : `
+        ${j.running ? `<button class="btn sm" type="button" data-srv-stop="${esc(j.id)}">${t('Stop')}</button>` : `<button class="btn sm primary" type="button" data-srv-run="${esc(j.id)}"${j.peerGone ? ' disabled' : ''}>${t('Start now')}</button>`}
+        <button class="btn sm" type="button" data-srv-log="${esc(j.id)}">${t('Logs')}</button>
+        <button class="btn sm" type="button" data-srv-restore="${esc(j.id)}"${j.running || j.peerGone ? ' disabled' : ''}>${t('Restore…')}</button>
+        <button class="btn sm" type="button" data-srv-edit="${esc(j.id)}"${j.running ? ' disabled' : ''}>${t('Edit')}</button>`}</div>
+      ${j.running ? `<div class="row-bar">${sys ? sysProgress(j.running) : srvProgress(j.running)}</div>` : ''}</li>`;
+  }
+  // The percentage here is of the whole task (lib/peerbackup.js); null while restoring = a moving bar.
+  const srvProgress = (r) => `<div class="bar${r.percent == null ? ' busy' : ''}" aria-hidden="true"><span style="width:${r.percent == null ? '' : r.percent + '%'}"></span></div>
+    <div class="row-sub">${r.kind === 'restore' ? esc(t('Restoring…')) : esc(t('{done} of {total} done', { done: r.done, total: r.total }))}${r.current ? ' · ' + esc(t('now: {name}', { name: r.current })) : ''}</div>`;
+  function srvPanel() {
+    const d = srv.data;
+    if (srv.panel === 'code') {
+      const c = srv.code;
+      return `<section class="widget srv-panel">
+        <div class="section-head" style="margin-top:0"><h2>${t('Link this server to another one')}</h2><button class="btn sm" type="button" data-srv-close>${t('Close')}</button></div>
+        ${c ? `<p class="lead">${esc(t('On the other MajaOS server, go to Servers → Link a server and type this address and code. The code works once, for 15 minutes.'))}</p>
+          <div class="srv-code"><div><span class="muted small">${t('Address')}</span><b>${esc(location.hostname)}</b></div><div><span class="muted small">${t('Code')}</span><b class="mono">${esc(c.code)}</b></div></div>
+          <p class="muted small">${esc(t('Valid until {time}.', { time: new Date(c.expires).toLocaleTimeString(LOCALE, { hour: '2-digit', minute: '2-digit', ...clockOpts() }) }))}</p>` : `<p class="lead">${t('Loading…')}</p>`}
+      </section>`;
+    }
+    if (srv.panel === 'add') {
+      return `<section class="widget srv-panel">
+        <div class="section-head" style="margin-top:0"><h2>${t('Link a server')}</h2><button class="btn sm" type="button" data-srv-close>${t('Close')}</button></div>
+        <p class="lead">${esc(t('On the other server, open Servers and click Show a pairing code. Then fill in its address and that code here.'))}</p>
+        <form class="form" id="srvAddForm" novalidate>
+          <div class="fld-row">
+            <label class="fld"><span>${t('Address of the other server')} ${hint(t('Its IP address or name, as you open it in the browser, e.g. 192.168.1.20 or freddy.local. With another port: freddy.local:8443.'))}</span>
+              <input class="field" name="address" autocomplete="off" spellcheck="false" placeholder="192.168.1.20"></label>
+            <label class="fld"><span>${t('Pairing code')}</span><input class="field mono" name="code" autocomplete="off" spellcheck="false" maxlength="9" placeholder="ABCD-EFGH"></label></div>
+          <p class="form-error" role="alert"></p>
+          <div class="btn-row"><button class="btn primary" type="submit">${t('Link')}</button></div>
+        </form></section>`;
+    }
+    return d && !d.https ? `<div class="notice warn">${t('Turn HTTPS on first (Settings → Security): linking servers uses its certificate.')}</div>` : '';
+  }
+  function srvListHtml() {
+    const d = srv.data, tasks = (srv.tasks && srv.tasks.jobs) || [], sysTasks = ((srv.sys && srv.sys.jobs) || []).filter((j) => j.target === 'peer');
+    const cards = [d.self ? srvCard(d.self, true) : '', ...d.peers.map((p) => srvCard(p, false))].join('');
+    const inc = d.incoming || [];
+    return `${srvPanel()}
+      <div class="vm-list srv-list">${cards}</div>
+      ${!d.peers.length ? `<p class="empty">${t('No other servers linked yet. Click Link a server, or Show a pairing code on this one to link it from another server.')}</p>` : ''}
+      <div class="section-head"><h2>${t('Backups to other servers')} ${hint(t('Copies of datasets (ZFS, with versions), folders, or apps and VMs on another MajaOS server. Only what changed is sent again.'))}</h2>
+        <button class="btn sm primary" type="button" data-srv-new${d.peers.length ? '' : ' disabled'}>+ ${t('Task')}</button></div>
+      <ul class="rows bk-rows">${[...tasks.map((j) => srvTaskRow(j, false)), ...sysTasks.map((j) => srvTaskRow(j, true))].join('') || `<li><span class="muted">${t(d.peers.length ? 'No tasks yet.' : 'Link a server first.')}</span></li>`}</ul>
+      <div class="section-head"><h2>${t('Backups of other servers on this one')} ${hint(t('What other servers back up to this server. It is kept in backups/servers on the pool you choose here.'))}</h2>
+        <label class="inline-form small"><span class="muted">${t('Keep them on')}</span><select class="field" id="srvPool">${(d.pools || []).map((p) => `<option value="${esc(p.name)}"${p.name === d.incomingPool ? ' selected' : ''}>${esc(p.name + (p.zfs ? '' : ' (' + t('no versions') + ')'))}</option>`).join('') || `<option>${t('No pool')}</option>`}</select></label></div>
+      <ul class="rows bk-rows">${inc.map((x) => `<li><div><div class="row-title">${esc(x.name)}</div>
+          <div class="row-sub">${esc([x.datasets.length ? t(x.datasets.length === 1 ? '{n} dataset' : '{n} datasets', { n: x.datasets.length }) : null, x.folders.length ? t(x.folders.length === 1 ? '{n} folder' : '{n} folders', { n: x.folders.length }) : null, bytes(x.used)].filter(Boolean).join(' · '))}</div>
+          ${x.datasets.length ? `<div class="row-sub">${esc(x.datasets.map((ds) => ds.name.replace(/_/g, '/') + ' (' + t(ds.versions === 1 ? '{n} version' : '{n} versions', { n: ds.versions }) + ')').join(', '))}</div>` : ''}</div>
+        <div class="row-side"><button class="btn sm danger" type="button" data-srv-drop="${esc(x.folder)}" data-name="${esc(x.name)}">${t('Delete')}</button></div></li>`).join('') || `<li><span class="muted">${t('No other server keeps backups here.')}</span></li>`}</ul>`;
+  }
+  function srvFormHtml(job, preset) {
+    const tk = srv.tasks;
+    const j = job || { name: '', peer: preset || (tk.peers[0] || {}).id || '', kind: 'zfs', datasets: [], recursive: true, folders: [], keep: 14, schedule: { every: 'daily', time: '03:00', day: 0 } };
+    const opt = (v, cur, l) => `<option value="${esc(v)}"${String(v) === String(cur) ? ' selected' : ''}>${esc(l)}</option>`;
+    const kinds = [['zfs', 'Datasets (ZFS)', 'Fast, with versions. After the first time only what changed is sent.'],
+      ['folders', 'Folders', 'Any folder, also on a pool with mixed disks. Copied with rsync.'],
+      ['apps', 'Apps and VMs', 'Their settings, data and disks, made in Backups → Apps and VMs.']];
+    return `<h2 class="pane-title">${job ? t('Edit {name}', { name: esc(job.name) }) : t('New backup to another server')}</h2>
+      <form class="form" id="srvForm" novalidate>
+        <div class="fld-row">
+          <label class="fld"><span>${t('Name')}</span><input class="field" name="name" maxlength="60" value="${esc(j.name)}" autocomplete="off" placeholder="${t('e.g. Photos to Freddy')}"></label>
+          <label class="fld"><span>${t('To server')}</span><select class="field" name="peer"${job ? ' disabled' : ''}>${tk.peers.map((p) => opt(p.id, j.peer, p.name)).join('')}</select></label></div>
+        <fieldset class="fld"><span>${t('What')}</span><div class="win-pools">${kinds.filter(([k]) => !job || k === j.kind).map(([k, l, d]) =>
+          `<label class="choice-card"><input type="radio" name="kind" value="${k}"${j.kind === k ? ' checked' : ''}><span><b>${t(l)}</b><span class="muted small">${t(d)}</span></span></label>`).join('')}</div></fieldset>
+        <fieldset class="fld" data-kind="zfs"><span>${t('Datasets')}</span>
+          ${tk.datasets.length ? `<div class="check-grid">${tk.datasets.map((d) => `<label class="check"><input type="checkbox" name="ds" value="${esc(d.name)}"${j.datasets.includes(d.name) ? ' checked' : ''}> ${esc(d.name)} <span class="muted small">${esc(bytes(d.used || 0))}</span></label>`).join('')}</div>`
+            : `<span class="muted small">${t('This server has no ZFS pool.')}</span>`}
+          <label class="check"><input type="checkbox" name="recursive"${j.recursive ? ' checked' : ''}> ${t('With the datasets inside')}</label></fieldset>
+        <label class="fld" data-kind="folders"><span>${t('Folders')} ${hint(t('One folder per line. Each one gets a folder of its own there, with its name.'))}</span>
+          <textarea class="field mono" name="folders" rows="4" spellcheck="false" placeholder="/tank/photos">${esc(j.folders.join('\n'))}</textarea></label>
+        <p class="muted small" data-kind="apps">${t('You choose the apps and VMs in Backups → Apps and VMs, with this server as the destination.')}</p>
+        <div class="fld-row" data-kind="zfs folders">
+          <label class="fld"><span>${t('When')}</span><select class="field" name="every">${[['manual', 'Manually only'], ['hourly', 'Every hour'], ['daily', 'Every day'], ['weekly', 'Every week']].map(([v, l]) => opt(v, j.schedule.every, t(l))).join('')}</select></label>
+          <label class="fld" data-sched="weekly"><span>${t('Day')}</span><select class="field" name="day">${[1, 2, 3, 4, 5, 6, 0].map((n) => opt(n, j.schedule.day, weekday(n))).join('')}</select></label>
+          <label class="fld" data-sched="time"><span>${t('Time')}</span><input class="field" type="time" name="time" value="${esc(j.schedule.time)}"></label>
+          <label class="fld"><span>${t('Versions to keep')} ${hint(t('How many earlier copies the other server keeps. Folders only get versions when the other server keeps them on a ZFS pool.'))}</span><input class="field" type="number" name="keep" min="1" max="365" value="${esc(j.keep)}"></label></div>
+        <p class="form-error" role="alert"></p>
+        <div class="btn-row"><button class="btn primary" type="submit">${t(job ? 'Save' : 'Create')}</button><button class="btn" type="button" data-srv-back>${t('Cancel')}</button>
+          ${job ? `<button class="btn danger" type="button" data-srv-del="${esc(job.id)}">${t('Remove')}</button>` : ''}</div>
+      </form>`;
+  }
+  async function srvRestoreHtml(j) {
+    const v = await api.get('/api/peer-backups/' + j.id + '/versions');
+    const head = `<div class="bays-head"><h2 class="pane-title" style="margin:0">${t('Restore {name}', { name: esc(j.name) })}</h2><button class="btn sm" type="button" data-srv-back>${t('Back')}</button></div>`;
+    if (v.kind === 'zfs') {
+      const pools = (srv.tasks.datasets || []).filter((d) => !d.name.includes('/'));
+      return `${head}<p class="lead">${esc(t('A version comes back as a new dataset next to the others (name-restored-<date>). Nothing that is there now changes.'))}</p>
+        <label class="fld" style="max-width:320px"><span>${t('Put the copy on')}</span><select class="field" id="srvRestorePool">${pools.map((p) => `<option>${esc(p.name)}</option>`).join('')}</select></label>
+        ${v.datasets.map((d) => `<details class="adv" style="margin-bottom:8px" open><summary><b>${esc(d.name)}</b> · ${esc(t(d.versions.length === 1 ? '{n} version' : '{n} versions', { n: d.versions.length }))}${d.used ? ' · ' + esc(bytes(d.used)) : ''}</summary>
+          <div class="access-table" style="margin-top:8px">${d.versions.map((x) => `<div class="access-row"><span>${esc(versionText(x.name))}</span>
+            <button class="btn sm" type="button" data-srv-rz="${esc(d.name)}" data-snap="${esc(x.name)}">${t('Restore')}</button></div>`).join('') || `<span class="muted small">${t('No versions there yet.')}</span>`}</div></details>`).join('')}`;
+    }
+    return `${head}<p class="lead">${esc(t('The files are copied into the folder you choose. Files with the same name there are overwritten; other files stay.'))}</p>
+      ${v.folders.map((f) => `<div class="widget srv-restore" data-folder="${esc(f.path)}">
+        <div class="row-title">${esc(f.path)}</div>
+        ${f.there ? `<div class="fld-row">
+          <label class="fld"><span>${t('Version')}</span><select class="field" data-srv-ver>${`<option value="">${t('The newest copy')}</option>` + v.versions.map((x) => `<option value="${esc(x.name)}">${esc(versionText(x.name))}</option>`).join('')}</select></label>
+          <label class="fld"><span>${t('Into folder')}</span><input class="field" data-srv-to value="${esc(f.path + '-restored')}" spellcheck="false" autocomplete="off"></label></div>
+          <div class="btn-row"><button class="btn sm primary" type="button" data-srv-rf>${t('Restore')}</button></div>` : `<p class="muted small">${t('There is no copy of this folder there yet.')}</p>`}</div>`).join('')}`;
+  }
+  async function srvLogHtml(j) {
+    const l = await api.get('/api/peer-backups/' + j.id + '/log');
+    const r = l.running, x = l.last;
+    const time = (s) => (s ? new Date(s).toLocaleTimeString(LOCALE, { hour: '2-digit', minute: '2-digit', second: '2-digit', ...clockOpts() }) : '');
+    srv.logRunning = !!r;
+    return `<div class="bays-head"><h2 class="pane-title" style="margin:0">${esc(j.name)}</h2>
+        <span class="btn-row">${r ? `<button class="btn sm" type="button" data-srv-stop="${esc(j.id)}">${t('Stop')}</button>` : ''}<button class="btn sm" type="button" data-srv-back>${t('Back')}</button></span></div>
+      ${r ? `<p class="lead">${t(r.kind === 'restore' ? 'Restoring…' : 'Working…')}</p><div style="margin-bottom:14px">${srvProgress(r)}</div>`
+        : x ? `<p class="lead"><span class="pill ${x.state === 'ok' ? 'ok' : x.state === 'failed' ? 'bad' : 'warn'}">${t(x.state === 'ok' ? 'Succeeded' : x.state === 'failed' ? 'Failed' : 'Stopped')}</span>
+          ${esc(t(x.kind === 'restore' ? 'Restore' : 'Backup'))} · ${esc(ago(x.ended))} · ${esc(sysSummary(x))}${x.error ? `<br><span class="temp-bad">${esc(tr(x.error))}</span>` : ''}</p>` : ''}
+      <pre class="logs logs-big">${l.lines.map((z) => `<span class="ts">${esc(time(z.time))}</span> ${z.level === 'error' ? `<span class="err">${esc(tr(z.text))}</span>` : esc(tr(z.text))}`).join('\n') || esc(t('No log yet. Start the task to create one.'))}</pre>`;
+  }
+  async function renderServerPage() {
+    const body = $('#srvBody');
+    if (!body || $('#serverPage').hidden) return;
+    clearTimeout(srv.timer);
+    if (!srv.data) { body.innerHTML = srv.error ? `<p class="empty">${esc(srv.error)}</p>` : `<p class="empty">${t('Loading…')}</p>`; return; }
+    $('#srvCount').textContent = srv.data.peers.length ? t(srv.data.peers.length === 1 ? '{n} linked' : '{n} linked', { n: srv.data.peers.length }) : '';
+    const job = srv.job && srv.tasks ? srv.tasks.jobs.find((x) => x.id === srv.job) : null;
+    try {
+      if (srv.view === 'form') body.innerHTML = srvFormHtml(job, srv.preset);
+      else if (srv.view === 'restore' && job) body.innerHTML = await srvRestoreHtml(job);
+      else if (srv.view === 'log' && job) {
+        const pre = $('.logs', body), atEnd = !pre || pre.scrollTop + pre.clientHeight >= pre.scrollHeight - 20;
+        body.innerHTML = await srvLogHtml(job);
+        if (atEnd) { const p = $('.logs', body); p.scrollTop = p.scrollHeight; }
+      } else {
+        const focus = document.activeElement && body.contains(document.activeElement) && document.activeElement.closest('#srvAddForm') ? null : true;
+        if (srv.view === 'list' && srv.panel === 'add' && !focus) return; // don't draw over a form being typed in
+        srv.view = 'list'; body.innerHTML = srvListHtml();
+      }
+    } catch (e) { body.innerHTML = `<p class="form-error">${esc(e.message)}</p><button class="btn sm" type="button" data-srv-back>${t('Back')}</button>`; }
+    if (srv.view === 'form') srvWireForm();
+    const busy = srv.view === 'log' ? srv.logRunning : (srv.tasks && srv.tasks.jobs.some((x) => x.running));
+    if (srv.view === 'list' || srv.view === 'log') srv.timer = setTimeout(() => { if (!$('#serverPage').hidden) loadServers().catch(() => {}); }, busy ? 2500 : 15000);
+  }
+  async function loadServers() {
+    if (srv.loading) return;
+    srv.loading = true;
+    try {
+      const [d, tk, sy] = await Promise.all([api.get('/api/peers'), api.get('/api/peer-backups'), api.get('/api/sysbackups').catch(() => null)]);
+      srv.data = d; srv.tasks = tk; srv.sys = sy; srv.error = '';
+    } catch (e) { srv.error = t('The servers could not be loaded: {error}', { error: e.message }); }
+    finally { srv.loading = false; }
+    if (srv.view === 'form') return; // never redraw a form while it is filled in
+    renderServerPage();
+  }
+  function srvWireForm() {
+    const f = $('#srvForm'); if (!f) return;
+    const F = f.elements, err = $('.form-error', f);
+    const kind = () => (f.querySelector('[name=kind]:checked') || {}).value || 'zfs';
+    const sync = () => {
+      $$('[data-kind]', f).forEach((x) => { x.hidden = !x.dataset.kind.split(' ').includes(kind()); });
+      $$('[data-sched]', f).forEach((x) => { x.hidden = x.dataset.sched === 'weekly' ? F.every.value !== 'weekly' : F.every.value === 'manual' || (x.dataset.sched === 'time' && F.every.value === 'hourly'); });
+      $('[type=submit]', f).textContent = kind() === 'apps' ? t('Continue in Backups') : t(srv.job ? 'Save' : 'Create');
+    };
+    f.addEventListener('change', sync); sync();
+    f.addEventListener('submit', async (e) => {
+      e.preventDefault(); err.textContent = '';
+      if (kind() === 'apps') { bk.newSys = { peer: F.peer.value }; backupWindow('system'); srv.view = 'list'; renderServerPage(); return; }
+      const body = { name: F.name.value, peer: F.peer.value, kind: kind(), datasets: $$('[name=ds]:checked', f).map((x) => x.value), recursive: F.recursive.checked,
+        folders: F.folders.value.split('\n').map((x) => x.trim()).filter(Boolean), keep: Number(F.keep.value), schedule: { every: F.every.value, time: F.time.value || '03:00', day: Number(F.day.value) } };
+      const btn = $('[type=submit]', f); btn.disabled = true;
+      try {
+        await api.post('/api/peer-backups' + (srv.job ? '/' + srv.job : ''), body);
+        toast(t(srv.job ? '{name} saved.' : 'Task {name} created.', { name: body.name.trim() }));
+        srv.view = 'list'; srv.job = null; await loadServers();
+      } catch (ex) { err.textContent = ex.message; btn.disabled = false; }
+    });
+    if (!srv.job) F.name.focus();
+  }
+  function srvGo(view, job = null, preset = null) { srv.view = view; srv.job = job; srv.preset = preset; renderServerPage(); window.scrollTo(0, 0); }
+  $('#serverPage').addEventListener('click', async (e) => {
+    const b = e.target.closest('button'); if (!b) return;
+    const d = srv.data, job = (id) => srv.tasks.jobs.find((x) => x.id === id);
+    if (b.id === 'srvAdd' || b.id === 'srvCode') return; // handled below
+    if (b.dataset.srvClose != null) { srv.panel = null; return renderServerPage(); }
+    if (b.dataset.srvBack != null) return srvGo('list');
+    if (b.dataset.srvNew != null) return srvGo('form');
+    if (b.dataset.srvBackup) return srvGo('form', null, b.dataset.srvBackup);
+    if (b.dataset.srvSys != null) return backupWindow('system');
+    if (b.dataset.srvEdit) return srvGo('form', b.dataset.srvEdit);
+    if (b.dataset.srvLog) return srvGo('log', b.dataset.srvLog);
+    if (b.dataset.srvRestore) return srvGo('restore', b.dataset.srvRestore);
+    if (b.dataset.srvRun) {
+      const j = job(b.dataset.srvRun);
+      return withBusy(b, async () => { await api.post('/api/peer-backups/' + j.id + '/run', {}); toast(t('{name} started.', { name: j.name })); await loadServers(); });
+    }
+    if (b.dataset.srvStop) {
+      const j = job(b.dataset.srvStop);
+      if (!(await ask(t('Stop {name}? What has already been sent stays.', { name: j.name }), t('Stop')))) return;
+      return withBusy(b, async () => { await api.post('/api/peer-backups/' + j.id + '/stop', {}); toast(t('{name} is stopping.', { name: j.name })); });
+    }
+    if (b.dataset.srvDel) {
+      const j = job(b.dataset.srvDel);
+      if (!(await ask(t('Remove task {name}? The backups on {server} stay.', { name: j.name, server: j.peerName || '?' }), t('Remove')))) return;
+      return withBusy(b, async () => { await api.del('/api/peer-backups/' + j.id); toast(t('Task {name} removed.', { name: j.name })); srv.view = 'list'; await loadServers(); });
+    }
+    if (b.dataset.srvMore != null) {
+      const x = b.closest('.srv-card').querySelector('.srv-extra');
+      x.hidden = !x.hidden; b.setAttribute('aria-expanded', String(!x.hidden));
+      return;
+    }
+    if (b.dataset.srvAddr) {
+      const p = d.peers.find((x) => x.id === b.dataset.srvAddr);
+      const a = await ask(t('A new address for {name}, e.g. when it got another IP address. It must still be the same server.', { name: p.name }), t('Save'), null,
+        { value: p.address.replace(/^https:\/\//, ''), label: t('Address'), placeholder: '192.168.1.20' });
+      if (!a || !a.value || !a.value.trim()) return;
+      return withBusy(b, async () => { await api.post('/api/peers/' + p.id + '/address', { address: a.value.trim() }); toast(t('The address of {name} is saved.', { name: p.name })); await loadServers(); });
+    }
+    if (b.dataset.srvUnlink) {
+      const p = d.peers.find((x) => x.id === b.dataset.srvUnlink);
+      if (!(await ask(t('Unlink {name}? Tasks to it stop working. The backups it keeps stay there, and the backups it made here stay here.', { name: p.name }), t('Unlink')))) return;
+      return withBusy(b, async () => { await api.del('/api/peers/' + p.id); toast(t('{name} is unlinked.', { name: p.name })); await loadServers(); });
+    }
+    if (b.dataset.srvDrop) {
+      const name = b.dataset.name;
+      const a = await ask(t('Delete every backup of {name} on this server? This can\'t be undone. Type the name to confirm.', { name }), t('Delete'), null, { placeholder: name, label: t('Name of the server') });
+      if (!a || a.value !== name) { if (a) toast(t('The name doesn\'t match. Nothing was deleted.'), true); return; }
+      return withBusy(b, async () => { await api.del('/api/peers/incoming/' + encodeURIComponent(b.dataset.srvDrop)); toast(t('The backups of {name} are deleted.', { name })); await loadServers(); });
+    }
+    if (b.dataset.srvRz) {
+      const pool = $('#srvRestorePool').value;
+      if (!(await ask(t('Restore {dataset} as it was on {when}? It comes back as a new dataset on {pool}.', { dataset: b.dataset.srvRz, when: versionText(b.dataset.snap), pool }), t('Restore')))) return;
+      return withBusy(b, async () => { await api.post('/api/peer-backups/' + srv.job + '/restore', { dataset: b.dataset.srvRz, snapshot: b.dataset.snap, pool }); await loadServers(); srvGo('log', srv.job); });
+    }
+    if (b.dataset.srvRf != null) {
+      const box = b.closest('[data-folder]');
+      const to = $('[data-srv-to]', box).value.trim(), version = $('[data-srv-ver]', box).value;
+      if (!(await ask(t('Copy {folder} into {target}? Files with the same name there are overwritten.', { folder: box.dataset.folder, target: to }), t('Restore')))) return;
+      return withBusy(b, async () => { await api.post('/api/peer-backups/' + srv.job + '/restore', { folder: box.dataset.folder, version, target: to }); await loadServers(); srvGo('log', srv.job); });
+    }
+  });
+  $('#serverPage').addEventListener('change', async (e) => {
+    if (e.target.id !== 'srvPool') return;
+    try { await api.post('/api/peers/settings', { incomingPool: e.target.value }); toast(t('Backups of other servers now go to {pool}.', { pool: e.target.value })); }
+    catch (ex) { toast(ex.message, true); }
+  });
+  $('#serverPage').addEventListener('submit', async (e) => {
+    if (e.target.id !== 'srvAddForm') return;
+    e.preventDefault();
+    const f = e.target, err = $('.form-error', f), btn = $('[type=submit]', f);
+    err.textContent = ''; btn.disabled = true;
+    try {
+      const r = await api.post('/api/peers', { address: f.elements.address.value, code: f.elements.code.value });
+      toast(t('{name} is linked.', { name: r.name }));
+      srv.panel = null; await loadServers();
+    } catch (ex) { err.textContent = ex.message; btn.disabled = false; }
+  });
+  $('#srvAdd').addEventListener('click', () => { srv.panel = 'add'; srv.view = 'list'; renderServerPage(); const a = $('#srvAddForm [name=address]'); if (a) a.focus(); });
+  $('#srvCode').addEventListener('click', async () => {
+    srv.panel = 'code'; srv.code = null; srv.view = 'list'; renderServerPage();
+    try { srv.code = await api.post('/api/peers/code', {}); } catch (ex) { srv.panel = null; toast(ex.message, true); }
+    renderServerPage();
+  });
+
   function route() {
     // A user account: Files and its own Security, nothing else.
     if (isUserRole()) {
@@ -12733,6 +13065,8 @@ sudo ./install.sh</pre></div>`}` : '') +
     if (S.folder && (view !== 'home' || popKind || inSettings)) closeFolder();
     $('#desk').hidden = view !== 'home';
     $('#vmPage').hidden = view !== 'vms';
+    $('#serverPage').hidden = view !== 'servers';
+    if (view !== 'servers') clearTimeout(srv.timer);
     $$('.nav-btn[data-open]').forEach((b) => {
       if (b.dataset.open === view) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current');
     });
@@ -12746,6 +13080,7 @@ sudo ./install.sh</pre></div>`}` : '') +
     const kind = popKind;
     if (kind !== popKindNow && win.open) win.close();
     // The VM page, unless the store or Files opens on top of it (then it stays below, see underHash).
+    if (view === 'servers' && !kind) { closePop(); if (pageChanged && !popKindOf(lastHash)) { window.scrollTo(0, 0); srv.view = 'list'; srv.panel = null; renderServerPage(); loadServers().catch(() => {}); } lastHash = location.hash; return; }
     if (view === 'vms' && !kind) { closePop(); if (pageChanged && !popKindOf(lastHash)) { window.scrollTo(0, 0); renderVmPage(); loadVms().catch(() => {}); } lastHash = location.hash; return; }
     lastHash = location.hash;
     if (kind === 'store') { showPop('store'); popKindNow = kind; loadStore(); return; }
@@ -12945,6 +13280,7 @@ sudo ./install.sh</pre></div>`}` : '') +
     if (o.type === 'storage') return storageWindow();
     if (o.type === 'backup') return backupWindow('jobs');
     if (o.type === 'sysbackup') return backupWindow('system');
+    if (o.type === 'peer') { location.hash = 'servers'; return; }
     if (o.type === 'unraid') return openMigrationProgress();
     if (o.type === 'settings') location.hash = '#settings/' + o.page;
   }
@@ -12991,7 +13327,7 @@ sudo ./install.sh</pre></div>`}` : '') +
 
   // Everything that ran in the background, also after it left the Jobs list (lib/jobs.js: 90 days, at most 500).
   const JOB_KINDS = { win: 'Windows installations', app: 'Apps', media: 'Downloads', pool: 'Pools', backup: 'Backups',
-    sysbackup: 'Backups of apps and VMs', debian: 'Debian', majaos: 'MajaOS updates', move: 'Moving folders', unraid: 'Moving from Unraid' };
+    sysbackup: 'Backups of apps and VMs', peer: 'Backups to other servers', debian: 'Debian', majaos: 'MajaOS updates', move: 'Moving folders', unraid: 'Moving from Unraid' };
   function jobHistoryWindow() {
     let kind = '', shown = [];
     const day = (ms) => {
@@ -13878,7 +14214,7 @@ sudo ./install.sh</pre></div>`}` : '') +
       closeFolder();
       railWin = RAIL.includes(open.dataset.open) ? open.dataset.open : null;
       if (glassPaged() && open.dataset.open === 'home' && setWin.open) closeSettings();
-      ({ home: goHome, system: systemWindow, storage: storageWindow, shares: sharesWindow, files: () => filesOpen('', ''), backup: () => backupWindow(), vms: () => { location.hash = 'vms'; }, store: () => { if (location.hash !== '#store') location.hash = 'store'; else showPop('store'); }, ai: aiWindow })[open.dataset.open]();
+      ({ home: goHome, system: systemWindow, storage: storageWindow, shares: sharesWindow, files: () => filesOpen('', ''), backup: () => backupWindow(), vms: () => { location.hash = 'vms'; }, servers: () => { location.hash = 'servers'; }, store: () => { if (location.hash !== '#store') location.hash = 'store'; else showPop('store'); }, ai: aiWindow })[open.dataset.open]();
       return;
     }
     const fo = e.target.closest('[data-folder-open]');

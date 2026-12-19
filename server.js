@@ -97,6 +97,8 @@ const fans = require('./lib/fans');
 const spindown = require('./lib/spindown');
 const macvlanShim = require('./lib/macvlanshim');
 const ups = require('./lib/ups');
+const peers = require('./lib/peers');
+const peerbackup = require('./lib/peerbackup');
 
 const CFG = {
   port: settings.listenPort(),
@@ -237,6 +239,25 @@ async function apiOverview() {
   };
 }
 
+// What another linked MajaOS server sees of this one on its Servers page (/api/peer/status).
+peers.summary = async () => {
+  const [ov, apps, vmList] = await Promise.all([apiOverview().catch(() => null), docker.listApps().catch(() => []), vms.listVms().catch(() => [])]);
+  const briefs = [...peerbackup.jobsBrief(), ...sysbackup.jobsBrief(), ...backup.jobsBrief()];
+  let build = null; try { build = JSON.parse(fs.readFileSync(path.join(__dirname, 'build.json'), 'utf8')); } catch { /* official version */ }
+  return {
+    id: peers.ownId(), name: os.hostname(), version: require('./package.json').version, build: build && build.commit ? String(build.commit).slice(0, 7) : null,
+    os: sys.osName(), uptime: sys.uptime(),
+    cpu: ov ? { percent: ov.cpu.percent, threads: ov.cpu.threads || null, brand: ov.cpu.brand || null } : null,
+    memory: ov ? { total: ov.memory.total, available: ov.memory.available } : null,
+    storage: ov && ov.storage ? { health: ov.storage.health, total: ov.storage.total, used: ov.storage.used, list: ov.storage.list || [], alerts: (ov.storage.alerts || []).length } : null,
+    gpu: ov && ov.gpu ? { name: ov.gpu.name, util: ov.gpu.util, temp: ov.gpu.temp } : null,
+    apps: { total: apps.length, running: apps.filter((a) => /^running$/i.test(a.state)).length, updates: apps.filter((a) => a.update === true).length },
+    vms: { total: vmList.length, running: vmList.filter((v) => /^running$/i.test(v.state)).length },
+    backups: { tasks: briefs.length, running: briefs.filter((b) => b.running).length, failed: briefs.filter((b) => !b.running && b.lastRun && b.lastRun.state === 'failed').length,
+      last: briefs.map((b) => b.lastRun && b.lastRun.ended).filter(Boolean).sort((a, b) => b - a)[0] || null },
+  };
+};
+
 /* ------------------------------------------------------------------ Ollama */
 
 function needOllama() { return ai.ollamaBase(); }
@@ -360,6 +381,19 @@ async function handleApi(req, res, url) {
     const r = await wininstall.report(winReport[1], winReport[2]).catch(() => null);
     if (!r) { await slow(); return sendJson(res, 404, { error: 'Unknown installation.' }); }
     return sendJson(res, 200, r);
+  }
+  // Linking another MajaOS server (lib/peers.js): it proves it knows one of our pairing codes. Over https only.
+  if (p === '/api/peers/pair' && method === 'POST' && !CFG.demo) {
+    if (!req.socket.encrypted) return sendJson(res, 403, { error: 'Link servers over https.' });
+    try { return sendJson(res, 200, peers.acceptPairing(await readBody(req, 64e3), clientIp(req))); }
+    catch (e) { if (e.status === 403) await slow(); throw e; }
+  }
+  // A linked server: only /api/peer/*, with its own token (never the cookie).
+  if (p.startsWith('/api/peer/') && !CFG.demo) {
+    const peer = peers.authPeer(req);
+    if (!peer) { await slow(); return sendJson(res, 401, { error: 'This server isn\'t linked.' }); }
+    const body = method === 'POST' ? await readBody(req) : {};
+    return sendJson(res, 200, await peers.handlePeerApi(peer, method, p, body, url));
   }
   // The own CA, so a device can trust the HTTPS certificate. Public: it holds no secret.
   if (p === '/api/tls/ca.crt' && method === 'GET') {
@@ -838,6 +872,23 @@ async function handleApi(req, res, url) {
   // Backups: devices to the NAS, and the NAS to the cloud or another NAS (rclone).
   if (p === '/api/backup' && method === 'GET') return sendJson(res, 200, await backup.overview({ brief: url.searchParams.get('brief') === '1' }));
   // Backups of apps and VMs to a folder on the NAS or through a connection (lib/sysbackup.js).
+  // Other MajaOS servers (Servers page) and backups to them.
+  if (p === '/api/peers' && method === 'GET') return sendJson(res, 200, await peers.overview());
+  if (p === '/api/peers' && method === 'POST') return sendJson(res, 200, await peers.addPeer(await readBody(req)));
+  if (p === '/api/peers/code' && method === 'POST') return sendJson(res, 200, peers.newCode());
+  if (p === '/api/peers/settings' && method === 'POST') return sendJson(res, 200, peers.setIncomingPool((await readBody(req)).incomingPool));
+  if ((m = p.match(/^\/api\/peers\/incoming\/([^/]+)$/)) && method === 'DELETE') return sendJson(res, 200, await peers.removeIncoming(decodeURIComponent(m[1])));
+  if ((m = p.match(/^\/api\/peers\/([a-f0-9]{16})\/address$/)) && method === 'POST') return sendJson(res, 200, await peers.setAddress(m[1], (await readBody(req)).address));
+  if ((m = p.match(/^\/api\/peers\/([a-f0-9]{16})$/)) && method === 'DELETE') return sendJson(res, 200, await peers.removePeer(m[1]));
+  if (p === '/api/peer-backups' && method === 'GET') return sendJson(res, 200, await peerbackup.overview());
+  if (p === '/api/peer-backups' && method === 'POST') return sendJson(res, 200, await peerbackup.saveJob(null, await readBody(req)));
+  if ((m = p.match(/^\/api\/peer-backups\/([a-f0-9]{8})$/)) && method === 'POST') return sendJson(res, 200, await peerbackup.saveJob(m[1], await readBody(req)));
+  if ((m = p.match(/^\/api\/peer-backups\/([a-f0-9]{8})$/)) && method === 'DELETE') return sendJson(res, 200, peerbackup.deleteJob(m[1]));
+  if ((m = p.match(/^\/api\/peer-backups\/([a-f0-9]{8})\/run$/)) && method === 'POST') return sendJson(res, 200, await peerbackup.startRun(m[1]));
+  if ((m = p.match(/^\/api\/peer-backups\/([a-f0-9]{8})\/stop$/)) && method === 'POST') return sendJson(res, 200, peerbackup.stopRun(m[1]));
+  if ((m = p.match(/^\/api\/peer-backups\/([a-f0-9]{8})\/restore$/)) && method === 'POST') return sendJson(res, 200, await peerbackup.restore(m[1], await readBody(req)));
+  if ((m = p.match(/^\/api\/peer-backups\/([a-f0-9]{8})\/log$/)) && method === 'GET') return sendJson(res, 200, peerbackup.jobLog(m[1]));
+  if ((m = p.match(/^\/api\/peer-backups\/([a-f0-9]{8})\/versions$/)) && method === 'GET') return sendJson(res, 200, await peerbackup.versions(m[1]));
   if (p === '/api/sysbackups' && method === 'GET') return sendJson(res, 200, await sysbackup.overview());
   if (p === '/api/sysbackups' && method === 'POST') return sendJson(res, 200, await sysbackup.saveJob(await readBody(req)));
   if ((m = p.match(/^\/api\/sysbackups\/([0-9a-f]{8})$/)) && method === 'POST') return sendJson(res, 200, await sysbackup.saveJob(await readBody(req), m[1]));
@@ -1124,6 +1175,11 @@ async function onUpgrade(req, socket, head) {
   const deny = (status, text) => socket.end(`HTTP/1.1 ${status} ${text}\r\nConnection: close\r\n\r\n`);
   socket.on('error', () => {});
   const url = new URL(req.url, 'http://localhost');
+  // A linked MajaOS server runs zfs or rsync here (lib/peers.js checks the server, the command and the paths).
+  if (url.pathname === '/api/peer/pipe') {
+    if (CFG.demo || !socket.encrypted) return deny(403, 'Forbidden');
+    return peers.handlePipe(req, socket, head).catch(() => deny(500, 'Error'));
+  }
   const m = url.pathname.match(/^\/api\/vms\/([^/]+)\/vnc$/);
   if (!m && url.pathname !== '/api/terminal') return deny(404, 'Not Found');
   const who = session(req);
@@ -1190,6 +1246,7 @@ bind(CFG.port).then(() => {
     release.startSchedule((msg) => console.log(msg)); // new versions of MajaOS itself
     backup.startSchedule(); // scheduled backup tasks
     sysbackup.startSchedule(); // scheduled backups of apps and VMs
+    peerbackup.startSchedule(); // scheduled backups to other MajaOS servers
     shadow.startSchedule(); // ZFS snapshots behind Windows Previous Versions
     replace.startSchedule(); // a new disk in place of a failed one starts the rebuild
     storage.watchDisks(); // a disk plugged in or taken out: a message on the dashboard

@@ -71,7 +71,7 @@ test('apps per compose project, and which folders go along', () => {
 test('checking a task', () => {
   const datasets = [{ name: 'tank', mountpoint: '/tank', mounted: true }, { name: 'tank/backups', mountpoint: '/tank/backups', mounted: true }];
   const j = sb.validateSysJob({ name: ' Everything ', dest: '/tank/backups/system/', apps: ['compose:immich', 'compose:immich', 'container:pihole'], vms: ['Home Assistant OS'], keep: '14', stopApps: false, schedule: { every: 'daily', time: '02:00' } }, { datasets });
-  assert.deepEqual(j, { name: 'Everything', target: 'folder', dest: '/tank/backups/system', remote: null, remotePath: '', encrypt: false, apps: ['compose:immich', 'container:pihole'], vms: ['Home Assistant OS'], keep: 14, stopApps: false, vmMode: 'live', schedule: { every: 'daily', time: '02:00', day: 0 } });
+  assert.deepEqual(j, { name: 'Everything', target: 'folder', dest: '/tank/backups/system', remote: null, remotePath: '', peer: null, encrypt: false, apps: ['compose:immich', 'container:pihole'], vms: ['Home Assistant OS'], keep: 14, stopApps: false, vmMode: 'live', schedule: { every: 'daily', time: '02:00', day: 0 } });
   const bad = (b, re) => assert.throws(() => sb.validateSysJob({ name: 'x', dest: '/tank/backups/s', apps: ['compose:a'], ...b }, { datasets }), re);
   bad({ apps: [], vms: [] }, /at least one/);
   bad({ apps: ['compose:../x'] }, /doesn't exist/);
@@ -79,6 +79,16 @@ test('checking a task', () => {
   bad({ dest: '/tank' }, /not the whole pool/);
   bad({ dest: '/etc' }, /pools/);
   bad({ name: '' }, /name/);
+});
+
+test('a task to another MajaOS server', () => {
+  const peerIds = ['0123456789abcdef'];
+  const j = sb.validateSysJob({ name: 'To Freddy', target: 'peer', peer: '0123456789abcdef', encrypt: true, password: 'long enough secret', apps: ['compose:immich'] }, { peerIds });
+  assert.equal(j.target, 'peer');
+  assert.equal(j.peer, '0123456789abcdef');
+  assert.equal(j.encrypt, false);
+  assert.throws(() => sb.validateSysJob({ name: 'x', target: 'peer', peer: 'other', apps: ['compose:a'] }, { peerIds }), /Link it first/);
+  assert.throws(() => sb.validateSysJob({ name: 'x', target: 'peer', peer: '0123456789abcdef', apps: ['compose:a'] }, { peerIds, current: { target: 'folder' } }), /new task/);
 });
 
 test('a task through a connection, encrypted', () => {

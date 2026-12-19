@@ -3259,7 +3259,7 @@
     created: Date.now() - 20 * 86400000, lastScheduled: Date.now() - 2 * HOUR, lastRun: null, history: [] });
   sysJobs[1].lastRun = { kind: 'backup', scheduled: true, started: Date.now() - 20 * HOUR, ended: Date.now() - 20 * HOUR + 52 * 60000, state: 'ok', stamp: '', size: 12 * GB, items: 3, errors: 0, error: null };
   sysJobs[1].history = [sysJobs[1].lastRun];
-  const sysWhere = (j) => (j.target === 'remote' ? j.remote + ':' + (j.remotePath || '/') : j.dest);
+  const sysWhere = (j) => (j.target === 'remote' ? j.remote + ':' + (j.remotePath || '/') : j.target === 'peer' ? (peerName(j.peer) || '?') + ': apps-' + j.id : j.dest);
   const sysLive = {}, sysLogs = {};
   const sysRuns = { d4e5f6a7: [0, 1, 2].map((dd) => ({ stamp: new Date(Date.now() - (dd + 0.33) * 86400000).toISOString().slice(0, 10) + '_020000', created: Date.now() - (dd + 0.33) * 86400000, size: (41 - dd) * GB, errors: [],
     apps: ['immich', 'smarthome', 'vaultwarden', 'paperless'].map((n) => ({ id: 'compose:' + n, name: n, size: rnd(0.2, 6) * GB, error: null, file: true })),
@@ -3283,13 +3283,16 @@
     return { kind: 'backup', started: r.started, current: r.names[done] || null, phase: remote && part > 0.6 ? 'upload' : null, done, total: r.total,
       percent: Math.round((remote ? (part > 0.6 ? (part - 0.6) / 0.4 : part / 0.6) : part) * 100) };
   }
-  const sysPublic = (j) => ({ ...copy(j), where: sysWhere(j), next: bkNext(j.schedule, j.lastScheduled || j.created), running: sysInfo(j.id) });
+  const sysPublic = (j) => ({ ...copy(j), where: sysWhere(j), peerName: j.peer ? peerName(j.peer) : null, next: bkNext(j.schedule, j.lastScheduled || j.created), running: sysInfo(j.id) });
   function sysValidate(b, current) {
     const name = String(b.name || '').trim().slice(0, 60);
     if (!name) throw err('Give the task a name, e.g. Apps and Home Assistant.');
-    const target = b.target === 'remote' ? 'remote' : 'folder';
-    let dest = null, remote = null, remotePath = '';
-    if (target === 'folder') {
+    const target = b.target === 'remote' ? 'remote' : b.target === 'peer' ? 'peer' : 'folder';
+    let dest = null, remote = null, remotePath = '', peer = null;
+    if (target === 'peer') {
+      peer = String(b.peer || '');
+      if (!demoPeers.some((p) => p.id === peer)) throw err('Choose the server to back up to. Link it first on the Servers page.');
+    } else if (target === 'folder') {
       dest = String(b.dest || '').trim().replace(/(.)\/+$/, '$1');
       if (!dest.startsWith('/') || !bkFolders().some((r) => dest === r || dest.startsWith(r + '/'))) throw err('Choose a folder on one of your pools, e.g. /tank/photos.');
       if (pools.some((p) => '/' + p.name === dest)) throw err('Choose a folder of its own to store in, e.g. /tank/backups/google-drive, not the whole pool.');
@@ -3299,18 +3302,18 @@
       remotePath = String(b.remotePath || '').trim().replace(/\/{2,}/g, '/').replace(/(.)\/+$/, '$1');
       if (remotePath.split('/').some((x) => x === '..' || x === '.')) throw err('That destination folder isn\'t possible. Use plain folder names, separated by /.');
     }
-    const encrypt = current ? !!current.encrypt : !!b.encrypt;
+    const encrypt = target === 'peer' ? false : current ? !!current.encrypt : !!b.encrypt;
     if (encrypt && !current && String(b.password || '').length < 10) throw err('Choose an encryption password of at least 10 characters.');
     const a = [...new Set(Array.isArray(b.apps) ? b.apps : [])], v = [...new Set(Array.isArray(b.vms) ? b.vms : [])];
     if (!a.length && !v.length) throw err('Choose at least one app or VM.');
     const s = b.schedule || {};
-    return { name, target, dest, remote, remotePath, encrypt, apps: a, vms: v, stopApps: b.stopApps !== false, vmMode: b.vmMode === 'shutdown' ? 'shutdown' : 'live', keep: Math.min(365, Math.max(1, Math.round(Number(b.keep) || 7))),
+    return { name, target, dest, remote, remotePath, peer, encrypt, apps: a, vms: v, stopApps: b.stopApps !== false, vmMode: b.vmMode === 'shutdown' ? 'shutdown' : 'live', keep: Math.min(365, Math.max(1, Math.round(Number(b.keep) || 7))),
       schedule: { every: ['manual', 'hourly', 'daily', 'weekly'].includes(s.every) ? s.every : 'manual', time: /^([01]\d|2[0-3]):[0-5]\d$/.test(s.time || '') ? s.time : '02:00', day: Number(s.day) >= 0 && Number(s.day) <= 6 ? Number(s.day) : 0 } };
   }
   function sysRoute(method, path, body) {
     if (path === '/api/sysbackups' && method === 'GET') {
       return { jobs: sysJobs.map(sysPublic), apps: sysUnits(), vms: vms.map((v) => ({ name: v.name, state: v.state })), folders: bkFolders(), defaultDest: '/tank/backups/system',
-        remotes: bkRemotes.map((r) => ({ name: r.name, label: BK_PROVIDERS[r.type].label, detail: r.detail })) };
+        remotes: bkRemotes.map((r) => ({ name: r.name, label: BK_PROVIDERS[r.type].label, detail: r.detail })), peers: demoPeers.map((p) => ({ id: p.id, name: p.name })) };
     }
     if (path === '/api/sysbackups' && method === 'POST') {
       const j = { id: Math.random().toString(16).slice(2, 10).padEnd(8, '0'), ...sysValidate(body), created: Date.now(), lastScheduled: Date.now(), lastRun: null, history: [] };
@@ -3336,6 +3339,153 @@
       if (body.vm) { const v = vms.find((x) => x.name === body.vm); if (v && v.state !== 'SHUTOFF') throw err('Turn ' + body.vm + ' off first. Then you can restore the backup.', 409); if ((vmSnaps[body.vm] || []).length) throw err(body.vm + ' has snapshots. Remove them first: the backup disks don\'t fit in that chain.', 409); return { restored: body.vm, moved: [] }; }
       if (body.app) return { restored: body.app.split(':')[1], moved: [] };
       throw err('Choose an app or VM to restore.');
+    }
+    return undefined;
+  }
+
+  /* ---- Servers: other MajaOS servers (lib/peers.js) and backups to them (lib/peerbackup.js) */
+  const demoPeerStatus = (name, extra = {}) => ({
+    id: 'x', name, version: '0.1.0', build: null, os: 'Debian GNU/Linux 13 (trixie)', uptime: 12 * 86400 + 3 * 3600,
+    cpu: { percent: Math.round(rnd(3, 14)), threads: 8, brand: 'Intel Core i3-12100' }, memory: { total: 16 * GB, available: 9.6 * GB },
+    storage: { health: 'ONLINE', total: 8 * TB, used: 2.9 * TB, list: [{ name: 'backup', health: 'ONLINE', used: 2.9 * TB, total: 8 * TB }], alerts: 0 },
+    gpu: null, apps: { total: 4, running: 4, updates: 1 }, vms: { total: 0, running: 0 }, backups: { tasks: 1, running: 0, failed: 0, last: Date.now() - 5 * HOUR }, ...extra,
+  });
+  const demoPeers = [
+    { id: '7a1c2e3d4f5a6b7c', name: 'Freddy-2', address: 'https://192.168.1.31', folder: 'freddy-2', paired: Date.now() - 40 * 86400000, lastSeen: Date.now() - 60000, fingerprint: 'ab'.repeat(32) },
+    { id: '1b2c3d4e5f6a7b8c', name: 'oud-nas', address: 'https://192.168.1.40', folder: 'oud-nas', paired: Date.now() - 200 * 86400000, lastSeen: Date.now() - 6 * 86400000, fingerprint: 'cd'.repeat(32) },
+  ];
+  let demoIncomingPool = 'tank', demoPairCode = null;
+  const demoIncoming = [{ id: '7a1c2e3d4f5a6b7c', name: 'Freddy-2', folder: 'freddy-2', used: 214 * GB, datasets: [{ name: 'data_documents', used: 214 * GB, versions: 14 }], folders: [] }];
+  const peerJobs = [
+    { id: 'a1b2c3d4', name: 'Photos and documents to Freddy-2', peer: '7a1c2e3d4f5a6b7c', kind: 'zfs', datasets: ['tank/photos', 'tank/documents'], recursive: true, folders: [], keep: 14,
+      schedule: { every: 'daily', time: '03:00', day: 0 }, created: Date.now() - 30 * 86400000, lastScheduled: Date.now() - 10 * HOUR, history: [] },
+    { id: 'b2c3d4e5', name: 'Media to the old NAS', peer: '1b2c3d4e5f6a7b8c', kind: 'folders', datasets: [], recursive: false, folders: ['/tank/media/music'], keep: 7,
+      schedule: { every: 'weekly', time: '04:00', day: 6 }, created: Date.now() - 90 * 86400000, lastScheduled: Date.now() - 6 * 86400000, history: [] },
+  ];
+  peerJobs[0].lastRun = { kind: 'backup', scheduled: true, started: Date.now() - 10 * HOUR, ended: Date.now() - 10 * HOUR + 4 * 60000, state: 'ok', size: 2.4 * GB, items: 2, errors: 0, error: null };
+  peerJobs[1].lastRun = { kind: 'backup', scheduled: true, started: Date.now() - 6 * 86400000, ended: Date.now() - 6 * 86400000 + 20000, state: 'failed', size: 0, items: 1, errors: 1,
+    error: '192.168.1.40 can\'t be reached. Check that it is on and in the same network.' };
+  peerJobs.forEach((j) => { j.history = [j.lastRun]; });
+  const peerLive = {}, peerLogs = {};
+  const peerName = (id) => (demoPeers.find((p) => p.id === id) || {}).name || null;
+  function peerInfo(id) {
+    const r = peerLive[id];
+    if (!r) return null;
+    const f = (Date.now() - r.started) / r.dur;
+    if (f >= 1 || r.cancelled) {
+      const j = peerJobs.find((x) => x.id === id);
+      const state = r.cancelled ? 'cancelled' : 'ok';
+      r.lines.push({ time: new Date().toISOString(), level: 'info', text: r.kind === 'restore' ? 'Restored as ' + r.target + '.' : state === 'ok' ? 'Done.' : 'Stopped.' });
+      const entry = { kind: r.kind, scheduled: false, started: r.started, ended: Date.now(), state, size: r.kind === 'restore' ? 0 : 1.3 * GB, items: r.total, errors: 0, error: null };
+      if (j) { j.history = [entry, ...j.history].slice(0, 20); if (r.kind === 'backup') j.lastRun = entry; }
+      peerLogs[id] = r.lines; delete peerLive[id];
+      return null;
+    }
+    const done = Math.min(r.total - 1, Math.floor(f * r.total));
+    if (r.kind === 'backup' && r.said !== done) { r.said = done; r.lines.push({ time: new Date().toISOString(), level: 'info', text: r.names[done] + ': sending what changed since the last version' }); }
+    return { kind: r.kind, started: r.started, current: r.names[done], done, total: r.total, percent: Math.round(f * 1000) / 10 };
+  }
+  const peerPublic = (j) => ({ ...copy(j), peerName: peerName(j.peer), peerGone: !peerName(j.peer), next: bkNext(j.schedule, j.lastScheduled || j.created), running: peerInfo(j.id) });
+  function peerValidate(b) {
+    const name = String(b.name || '').trim().slice(0, 60);
+    if (!name) throw err('Give the task a name, e.g. Photos to Freddy.');
+    if (!demoPeers.some((p) => p.id === b.peer)) throw err('Choose the server to back up to. Link it first on the Servers page.');
+    const kind = b.kind === 'folders' ? 'folders' : 'zfs';
+    const ds = [...new Set(Array.isArray(b.datasets) ? b.datasets : [])], fo = [...new Set((Array.isArray(b.folders) ? b.folders : []).map((x) => String(x).trim().replace(/(.)\/+$/, '$1')).filter(Boolean))];
+    if (kind === 'zfs' && !ds.length) throw err('Choose at least one dataset.');
+    if (kind === 'zfs') for (const d of ds) if (!datasets.some((x) => x.name === d) && !pools.some((p) => p.name === d)) throw err('The dataset ' + d + ' doesn\'t exist (anymore).');
+    if (kind === 'folders' && !fo.length) throw err('Choose at least one folder.');
+    if (kind === 'folders') for (const f of fo) if (!f.startsWith('/') || !bkFolders().some((r) => f === r || f.startsWith(r + '/'))) throw err('Choose a folder on one of your pools, e.g. /tank/photos.');
+    const s = b.schedule || {};
+    return { name, peer: b.peer, kind, datasets: kind === 'zfs' ? ds : [], recursive: kind === 'zfs' && !!b.recursive, folders: kind === 'folders' ? fo : [],
+      keep: Math.min(365, Math.max(1, Math.round(Number(b.keep) || 14))),
+      schedule: { every: ['manual', 'hourly', 'daily', 'weekly'].includes(s.every) ? s.every : 'manual', time: /^([01]\d|2[0-3]):[0-5]\d$/.test(s.time || '') ? s.time : '03:00', day: Number(s.day) >= 0 && Number(s.day) <= 6 ? Number(s.day) : 0 } };
+  }
+  const demoStamp = (ms) => { const d = new Date(ms); const p = (n) => String(n).padStart(2, '0'); return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}_${p(d.getHours())}${p(d.getMinutes())}00`; };
+  function peerRoute(method, path, body) {
+    const q = new URLSearchParams(path.split('?')[1] || ''); path = path.split('?')[0];
+    if (path === '/api/peers' && method === 'GET') {
+      const o = overview();
+      return {
+        id: '0f0e0d0c0b0a0908', name: 'Demo', https: true, fingerprint: 'ef'.repeat(32),
+        self: { ...demoPeerStatus('Demo'), cpu: { percent: o.cpu.percent, threads: 16 }, memory: { total: o.memory.total, available: o.memory.total - o.memory.used },
+          storage: { health: 'ONLINE', total: pools.reduce((a, p) => a + p.total, 0), used: pools.reduce((a, p) => a + p.used, 0), list: pools.map((p) => ({ name: p.name, health: p.health, used: p.used, total: p.total })), alerts: 0 },
+          apps: { total: apps.length, running: apps.filter((a) => /^running$/i.test(a.state)).length, updates: apps.filter((a) => a.update === true).length },
+          vms: { total: vms.length, running: vms.filter((v) => v.state === 'RUNNING').length }, uptime: o.uptime,
+          backups: { tasks: peerJobs.length + sysJobs.length, running: peerJobs.filter((j) => peerInfo(j.id)).length, failed: peerJobs.filter((j) => j.lastRun && j.lastRun.state === 'failed').length, last: Date.now() - 8 * HOUR } },
+        peers: demoPeers.map((p) => (p.name === 'oud-nas' ? { ...copy(p), online: false, error: '192.168.1.40 can\'t be reached. Check that it is on and in the same network.' }
+          : { ...copy(p), online: true, status: demoPeerStatus(p.name) })),
+        incoming: copy(demoIncoming), incomingPool: demoIncomingPool, pools: pools.map((p) => ({ name: p.name, zfs: true, free: p.free })),
+      };
+    }
+    if (path === '/api/peers/code' && method === 'POST') { demoPairCode = { code: 'K7QM-3XPD', expires: Date.now() + 15 * 60000, name: 'Demo' }; return copy(demoPairCode); }
+    if (path === '/api/peers' && method === 'POST') {
+      const addr = String(body.address || '').trim();
+      if (!addr) throw err('Fill in the address of the other server, e.g. 192.168.1.20 or freddy.local.');
+      if (String(body.code || '').replace(/[^A-Za-z0-9]/g, '').length !== 8) throw err('Type the pairing code the other server shows, like ABCD-EFGH.');
+      const host = addr.replace(/^https?:\/\//, '').replace(/\/$/, '');
+      const p = { id: Math.random().toString(16).slice(2, 10) + 'aa55aa55', name: host.split(/[.:]/)[0] === host.split('.')[0] && /\d/.test(host[0]) ? 'nas-' + host.split('.').pop().split(':')[0] : host.split('.')[0], address: 'https://' + host, folder: 'x', paired: Date.now(), lastSeen: Date.now(), fingerprint: '12'.repeat(32) };
+      demoPeers.push(p); return { id: p.id, name: p.name, address: p.address };
+    }
+    if (path === '/api/peers/settings' && method === 'POST') { demoIncomingPool = String(body.incomingPool || ''); return { incomingPool: demoIncomingPool }; }
+    let m = path.match(/^\/api\/peers\/incoming\/([^/]+)$/);
+    if (m && method === 'DELETE') { const i = demoIncoming.findIndex((x) => x.folder === m[1]); if (i < 0) throw err('There are no backups of that server here.', 404); demoIncoming.splice(i, 1); return { removed: m[1] }; }
+    m = path.match(/^\/api\/peers\/([a-f0-9]{16})(\/address)?$/);
+    if (m) {
+      const p = demoPeers.find((x) => x.id === m[1]); if (!p) throw err('This server isn\'t linked (anymore).', 404);
+      if (m[2] && method === 'POST') { p.address = 'https://' + String(body.address || '').replace(/^https?:\/\//, ''); return { id: p.id, address: p.address }; }
+      if (!m[2] && method === 'DELETE') { demoPeers.splice(demoPeers.indexOf(p), 1); return { removed: p.name }; }
+    }
+    if (path === '/api/peer-backups' && method === 'GET') {
+      return { jobs: peerJobs.map(peerPublic), datasets: [...pools.map((p) => ({ name: p.name, mountpoint: p.mountpoint, used: p.used })), ...datasets.map((d) => ({ name: d.name, mountpoint: d.mountpoint, used: d.used }))],
+        folders: bkFolders(), peers: demoPeers.map((p) => ({ id: p.id, name: p.name })) };
+    }
+    if (path === '/api/peer-backups' && method === 'POST') {
+      const j = { id: Math.random().toString(16).slice(2, 10).padEnd(8, '0'), ...peerValidate(body), created: Date.now(), history: [] };
+      peerJobs.push(j); return peerPublic(j);
+    }
+    m = path.match(/^\/api\/peer-backups\/([0-9a-f]{8})(?:\/(run|stop|log|versions|restore))?$/);
+    if (!m) return undefined;
+    const j = peerJobs.find((x) => x.id === m[1]); if (!j) throw err('This task doesn\'t exist (anymore).', 404);
+    const act = m[2];
+    if (!act && method === 'POST') {
+      if (peerInfo(j.id)) throw err('This task is running now. Wait until it is done.', 409);
+      const c = peerValidate({ ...body, peer: body.peer || j.peer });
+      if (c.peer !== j.peer || c.kind !== j.kind) throw err('Make a new task to back up to another server or something of another kind.', 409);
+      Object.assign(j, c); return peerPublic(j);
+    }
+    if (!act && method === 'DELETE') { if (peerInfo(j.id)) throw err('This task is running now. Stop it first.', 409); peerJobs.splice(peerJobs.indexOf(j), 1); return { removed: j.name, kept: true }; }
+    if (act === 'log') { const r = peerInfo(j.id); return { running: r, lines: copy(r ? peerLive[j.id].lines : peerLogs[j.id] || [{ time: new Date(j.lastRun.started).toISOString(), level: j.lastRun.state === 'failed' ? 'error' : 'info', text: j.lastRun.error || 'Done.' }]), last: j.history[0] || null }; }
+    if (act === 'run') {
+      if (peerInfo(j.id)) throw err('This task is already running.', 409);
+      if (peerName(j.peer) === 'oud-nas') throw err('192.168.1.40 can\'t be reached. Check that it is on and in the same network.', 502);
+      const names = j.kind === 'zfs' ? j.datasets : j.folders;
+      peerLive[j.id] = { kind: 'backup', started: Date.now(), dur: 6000 + names.length * 3000, total: names.length, names, cancelled: false,
+        lines: [{ time: new Date().toISOString(), level: 'info', text: 'To ' + peerName(j.peer) + ' (' + (demoPeers.find((p) => p.id === j.peer) || {}).address + ')' }] };
+      return { started: true };
+    }
+    if (act === 'stop') { if (!peerInfo(j.id)) throw err('This task isn\'t running.', 409); peerLive[j.id].cancelled = true; return { stopping: true }; }
+    if (act === 'versions') {
+      if (peerName(j.peer) === 'oud-nas') throw err('192.168.1.40 can\'t be reached. Check that it is on and in the same network.', 502);
+      const vs = Array.from({ length: Math.min(j.keep, 6) }, (_, i) => ({ name: (j.kind === 'zfs' ? 'majaos-' + j.id + '-' : 'majaos-') + demoStamp(Date.now() - (i + 0.4) * 86400000), created: Date.now() - (i + 0.4) * 86400000, used: 0 }));
+      if (j.kind === 'zfs') return { kind: 'zfs', datasets: j.datasets.map((d) => ({ name: d, used: (datasets.find((x) => x.name === d) || {}).used || 0, versions: copy(vs) })) };
+      return { kind: 'folders', versions: vs, folders: j.folders.map((f) => ({ path: f, name: f.split('/').pop(), there: true })) };
+    }
+    if (act === 'restore') {
+      if (peerInfo(j.id)) throw err('This task is running now. Wait until it is done.', 409);
+      let target;
+      if (j.kind === 'zfs') {
+        if (!j.datasets.includes(body.dataset)) throw err('Choose a dataset of this task.');
+        if (!pools.some((p) => p.name === body.pool)) throw err('Choose a ZFS pool to put the copy on.');
+        target = body.pool + '/' + body.dataset.split('/').pop() + '-restored-' + demoStamp(Date.now()).replace('_', '-');
+      } else {
+        if (!j.folders.includes(body.folder)) throw err('Choose a folder of this task.');
+        target = String(body.target || '').trim();
+        if (!target.startsWith('/') || !bkFolders().some((r) => target.startsWith(r + '/'))) throw err('Choose a folder of its own to store in, e.g. /tank/backups/google-drive, not the whole pool.');
+      }
+      peerLive[j.id] = { kind: 'restore', started: Date.now(), dur: 7000, total: 1, names: [target], target, cancelled: false,
+        lines: [{ time: new Date().toISOString(), level: 'info', text: (body.dataset || body.folder) + ' from ' + peerName(j.peer) + ' → ' + target }] };
+      return { started: true, target };
     }
     return undefined;
   }
@@ -3542,6 +3692,7 @@
   async function get(path) {
     await wait(rnd(120, 300));
     { const r = path.includes('/snapshots') ? snapRoute('GET', path) : path.startsWith('/api/sysbackups') ? sysRoute('GET', path) : undefined; if (r !== undefined) return r; }
+    if (/^\/api\/(peers|peer-backups)(\/|\?|$)/.test(path)) { await wait(rnd(150, 450)); const r = peerRoute('GET', path); if (r !== undefined) return r; }
     userGate('GET', path);
     if (path === '/api/config') return { account: demoWho.name || acct.user, role: demoWho.role, demo: true, needsLogin: false, ollama: demoAiCfg().provider === 'ollama', language: demoLang(), clock: demoClock(), experience: demoExperience(), port: demoWebPort(), onboarding: !onbDone(), setup: !onbDone(), loginUser: true, serverIp: '192.168.1.10' };
     if (path === '/api/remote') return demoRemoteView();
@@ -3811,6 +3962,7 @@
     if (path === '/api/share-links') { await wait(200); return demoLinkCreate(body); }
     if (path.includes('/snapshots')) { await wait(rnd(800, 1600)); const r = snapRoute('POST', path, body); if (r !== undefined) return r; }
     if (path.startsWith('/api/sysbackups')) { await wait(rnd(200, 500)); const r = sysRoute('POST', path, body); if (r !== undefined) return r; }
+    if (/^\/api\/(peers|peer-backups)(\/|$)/.test(path)) { await wait(rnd(path === '/api/peers' ? 1500 : 200, path === '/api/peers' ? 2200 : 500)); const r = peerRoute('POST', path, body); if (r !== undefined) return r; }
     if (path.startsWith('/api/login') || path.startsWith('/api/mfa/')) { await wait(rnd(150, 300)); return authPost(path, body); }
     if (path === '/api/datetime') { await wait(rnd(300, 600)); return dtSet(body); }
     if (path === '/api/onboarding/finish') { onbSet(true); return { done: true, finished: new Date().toISOString(), skipped: !!body.skipped }; }
@@ -4275,7 +4427,7 @@
       demoLinks.splice(i, 1); return { removed: lm[1] };
     } }
     { const cm = path.match(/^\/api\/shortcuts\/([^/]+)$/); if (cm) return cutRemove(decodeURIComponent(cm[1])); }
-    { const r = path.includes('/snapshots') ? snapRoute('DELETE', path) : path.startsWith('/api/sysbackups') ? sysRoute('DELETE', path) : undefined; if (r !== undefined) return r; }
+    { const r = path.includes('/snapshots') ? snapRoute('DELETE', path) : path.startsWith('/api/sysbackups') ? sysRoute('DELETE', path) : /^\/api\/(peers|peer-backups)\//.test(path) ? peerRoute('DELETE', path) : undefined; if (r !== undefined) return r; }
     let m = path.match(/^\/api\/apps\/([^/?]+)(\?data=1)?$/);
     if (m) {
       const i = apps.findIndex((x) => x.id === decodeURIComponent(m[1]));
